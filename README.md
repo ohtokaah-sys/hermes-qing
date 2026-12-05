@@ -36,7 +36,7 @@ LLM 自己检查自己 = 不可靠。核心设计原则是**执法者外移**：
 | 内容 | 路径 | 说明 |
 |:--|:--|:--|
 | **行为宪法** | `SOUL.md` | 17 条 Iron Laws + 4 种协作模式 + 29 条场景路由 |
-| **能力清单** | `小青特性注册表.md` | 完整能力目录 |
+| **能力快照** | [小青能力快照_20261028.md](https://github.com/ohtokaah-sys/ohtokaah-sys/blob/main/小青能力快照_20261028.md) | 完整能力目录（对外版，只写能做什么与边界） |
 | **设计方法论** | `methodology/Hermes-Skill设计参考指南.md` | Skill 设计模式与陷阱 |
 | **插件系统** | `plugins/`（12 个） | 产出合规检查、注入防御、中断扫描、上下文注入 |
 | **运维脚本** | `scripts/` `scripts-b6/` | 文件验证、依赖检查、双模审计、进程日志 |
@@ -92,7 +92,7 @@ LLMs auditing themselves is unreliable. Core principle: **move enforcement outsi
 | Content | Path | Description |
 |:--|:--|:--|
 | **Behavioral Constitution** | `SOUL.md` | 17 Iron Laws + 4 collaboration modes + 29 scenario routes |
-| **Capability Registry** | `小青特性注册表.md` | Complete capability catalog |
+| **Capability snapshot** | [CAPABILITY-SNAPSHOT (zh)](https://github.com/ohtokaah-sys/ohtokaah-sys/blob/main/小青能力快照_20261028.md) | Complete capability catalog (public edition) |
 | **Design Methodology** | `methodology/Hermes-Skill设计参考指南.md` | Skill design patterns and pitfalls |
 | **Plugin System** | `plugins/` (12) | Output compliance, injection defense, interrupt scanning, context injection |
 | **Ops Scripts** | `scripts/` `scripts-b6/` | File verification, dependency checks, dual-model auditing, process logging |
