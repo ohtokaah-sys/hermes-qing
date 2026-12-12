@@ -1,139 +1,109 @@
-# Hermes Agent（小青）
+# hermes-qing · 一个常驻 Agent 的工程化护栏
 
-> **脱敏声明**：本仓库为脱敏公开版。部分能力与效果无法在此复现或验证；脱敏处理可能造成信息损失，以实际交付为准。
->
-> **Public edition notice** — This is a desensitized public edition. Some capabilities and results cannot be reproduced or verified here; desensitization may cause information loss.
+> 这个仓库展示的不是「功能多」，而是**为不可靠的 LLM Agent 设计可判定、可审计、可回滚的护栏**：让每个自主动作都有判据、有证据、有回退路径。能力本身只是这套方法论的实例。
 
-## 📋 审阅指南
-- **重点段落**：[待标注]
-- **可跳过**：[待标注]
-- **数据来源**：[待标注]
-- **假设列表**：[待标注]
-- **建议审阅方式**：[待标注]
-> **高 KV Cache 命中率。不是编程场景，是跨业务场景——架构设计、文档与汇报生成、分析辅助、内容理解等。月均数亿级 input tokens。没有后端优化，纯上下文工程。**
-这是一个生产级 AI 助手系统的架构佐证材料。含行为宪法、插件代码、运维脚本、方法论——证明系统设计和工程实现能力。
-[English version](#hermes-$AGENT_NAME-evergreen-agent)
----
-## TL;DR
-主题：Hermes Agent（小青） > 📋 审阅指南 > 数字。关键点：重点段落；可跳过；数据来源。含 34 处数据点。
-## 数字
-| 指标 | 数据 |
-|:--|:--|
-| KV Cache 命中率 | **高**（生产实测均值） |
-| 月吞吐 | **数亿级** input tokens |
-| 月 API 调用 | **数万**次 |
-| 月成本 | **三位数**（人民币） |
-| 主模型 | 商用大模型（版本不披露，通用场景） |
-不是代码补全刷出来的命中率。数万次调用覆盖了跨业务场景：架构方案设计、文档与汇报生成、分析辅助、视频内容理解等——一个知识工作者的日常工作流。
-没做后端 KV 优化。这一命中率是靠：分层记忆（L1 即时→L1.5 活跃上下文→L2 可检索归档）、精准上下文注入（每轮只加载该加载的）、规则引擎压缩（规则大幅精简）。
----
-## 两件事让它不一样
-### 1. 上下文工程效率
-分层记忆架构 + 精准注入。每轮只加载该加载的，不灌全量。结果：绝大部分 token 都在缓存里，API 只计增量。
-### 2. 确定性执法：脚本守门，不靠 LLM 自觉
-LLM 自己检查自己 = 不可靠。核心设计原则是**执法者外移**：
-- **L0 机械插件**：网关层 pre/post hook，正则匹配，零 token，零幻觉
-- **外部脚本执法**：cron 驱动验证链——LLM 产出后独立脚本检查是否落盘
-- **7 道机械门控**：回复发送前逐条扫描——缺标签不发、缺来源不发、缺验证不发
-- **at-job 自愈回滚**：修改系统配置前自动部署定时回退，Agent 断线也能恢复
----
-## 仓库内容
-| 内容 | 路径 | 说明 |
-|:--|:--|:--|
-| **行为宪法** | 未公开（私有） | 17 条 Iron Laws + 4 种协作模式 + 29 条场景路由 |
-| **能力清单** | 已转私有（脱敏版） | 完整能力目录不对外发布 |
-| **设计方法论** | 未公开（私有） | Skill 设计模式与陷阱 |
-| **插件系统** | `plugins/`（12 个） | 产出合规检查、注入防御、中断扫描、上下文注入 |
-| **运维脚本** | `scripts/` `scripts-b6/` | 文件验证、依赖检查、双模审计、进程日志 |
-| **配置模板** | `config-templates/` | systemd unit、安全规则、cron 清单模板 |
-| **开源补丁** | `PRODUCT_PATCHES.patch` | 对上游 Hermes Agent 的 20+ 个定制补丁 |
-| **模板** | `templates/` | 用户画像和记忆模板 |
----
-## 你可以怎么用
-1. **理解架构**——看一个生产级 Agent 如何组织规则引擎、插件、脚本、验证链
-2. **学习方法论**——Skill 设计指南和 plan 模板不依赖任何代码
-3. **参考代码**——插件和脚本直接展示了「Agent 怎么自己管自己」
-4. **借鉴行为宪法的分层设计**——可用于任何 Agent 系统
----
-## 你需要自己准备的
-- Hermes Agent 运行环境
-- 多家主流模型 API 的 key
-- （可选）Milvus/FAISS 向量库
-- （可选）PPT Master——如需 PPT 生成链
----
-## 为什么不是「开箱即用」
-这个仓库来自一个运行两个月的生产系统。它曾经连接着外部基础设施、个人数据同步与消息推送能力。那些能力涉及个人数据和特定基础设施，无法开源。
-公开发布的不是完整系统，是**架构骨架**——足够证明设计能力和工程实现，但需要你自己填肉。
----
-## 许可证
-MIT
----
-# Hermes Changqing (Evergreen Agent)
-> **High KV Cache hit rate. Not code completion. Cross-business scenarios—architecture design, document & deck generation, analysis support, content understanding. Hundreds of millions of input tokens/month. No backend optimization. Pure context engineering.**
-Production-grade AI agent system architecture portfolio. Contains behavioral constitution, plugin code, ops scripts, and methodology—demonstrating system design and engineering capability.
----
-## The Numbers
-| Metric | Value |
-|:--|:--|
-| KV Cache Hit Rate | **High** (production average) |
-| Monthly Throughput | **Hundreds of millions** of input tokens |
-| Monthly API Calls | **Tens of thousands** |
-| Monthly Cost | **Three-digit RMB** |
-| Primary Model | Commercial LLM (version not disclosed, general-purpose) |
-This isn't a coding benchmark. Tens of thousands of calls spanned cross-business scenarios: architecture design, document and deck generation, analysis support, video understanding—the daily workflow of a knowledge worker.
-No backend KV optimization was done. The hit rate comes from: hierarchical memory (L1 instant→L1.5 active context→L2 searchable archive), precise context injection (only load what's needed per turn), and rule engine compression (rule-set greatly condensed).
----
-## Two Things That Set It Apart
-### 1. Context Engineering Efficiency
-Hierarchical memory + precise injection. Every turn loads only what's relevant. Result: most tokens live in cache, API only bills the delta.
-### 2. Deterministic Enforcement: Scripts Guard, Not LLM Self-Check
-LLMs auditing themselves is unreliable. Core principle: **move enforcement outside the model**.
-- **L0 Mechanical Plugins**: Gateway pre/post hooks, regex matching, zero tokens, zero hallucination
-- **External Script Enforcement**: Cron-driven verification chains—independent scripts check LLM output after generation
-- **7 Mechanical Gates**: Pre-delivery scanning—missing label → no send, missing source → no send, missing verification → no send
-- **at-job Self-Healing Rollback**: Auto-scheduled rollback before any system config change, recovers even if Agent disconnects
----
-## Repo Contents
-| Content | Path | Description |
-|:--|:--|:--|
-| **Behavioral Constitution** | not published (private) | 17 Iron Laws + 4 collaboration modes + 29 scenario routes |
-| **Capability Registry** | moved to private | full catalog is not published |
-| **Design Methodology** | not published (private) | Skill design patterns and pitfalls |
-| **Plugin System** | `plugins/` (12) | Output compliance, injection defense, interrupt scanning, context injection |
-| **Ops Scripts** | `scripts/` `scripts-b6/` | File verification, dependency checks, dual-model auditing, process logging |
-| **Config Templates** | `config-templates/` | systemd units, security rules, cron manifest template |
-| **Upstream Patches** | `PRODUCT_PATCHES.patch` | 20+ custom patches for upstream Hermes Agent |
-| **Templates** | `templates/` | Profile and memory templates |
----
-## How to Use This Repo
-1. **Study the architecture**—see how a production Agent organizes rule engines, plugins, scripts, and verification chains
-2. **Learn the methodology**—the Skill design guide and plan templates are framework-agnostic
-3. **Reference the code**—plugins and scripts demonstrate "how an Agent manages itself"
-4. **Steal the layered behavioral constitution design**—it works for any Agent system
----
-## What You'll Need
-- Hermes Agent runtime
-- API keys for one or more commercial LLM providers (not disclosed)
-- (Optional) Milvus/FAISS vector database
-- (Optional) PPT Master—for PPT generation pipelines
----
-## Why Not "Ready to Run"
-This repo comes from a two-month production system. It once connected to external infrastructure, personal-data sync, and message notifications. Those capabilities involve personal data and specific infrastructure that can't be open-sourced.
-What's published isn't the complete system—it's the **architectural skeleton**. Enough to prove design and engineering capability, but you'll need to add the muscle.
----
-## License
-MIT
+English summary at the bottom.
 
+## 这个仓是什么，不是什么
+
+是三份东西里的第一份：
+
+| 仓 | 答什么问题 | 形态 |
+|---|---|---|
+| `hermes-qing`（本仓） | 为什么这么设计 | 架构说明 + 定制点 |
+| `qing-plugins` | 怎么实现、怎么测 | 可运行代码 + 测试 + CI |
+| `hermes-progressive-disclosure` | 上下文工程的具体数字与方法 | 案例式长文 |
+
+本仓四个文件：本 README、`PRODUCT_PATCHES.md`（定制点流水，按需查阅，不作为入口）、`LICENSE`（MIT）、`.gitignore`。这里不放代码——代码在 `qing-plugins`，跑得起来、有 golden 基线。
+
+## 三条设计命题
+
+个人 Agent 出问题，九成不是模型不够强，是「没有执法者」：规则写在提示词里，违规时没人拦。
+
+| 命题 | 做法 | 执法在哪 |
+|---|---|---|
+| 提示词挡不住误操作 | 高危动作在执行层拦截，不靠模型自觉 | hook 层（`packages/destructive-gate`、`packages/l0-safety-guard`） |
+| 模型自审不可靠 | 自审只做提示，判定交给确定性检查 | 判据表（`packages/claim-verify-gate`、`packages/intent-drift-guard`） |
+| 静默失败比失败更贵 | 失败必须出声，禁止「看起来正常」 | 出口闸（`packages/conclusion-anchor`、`packages/cron-create-gate`） |
+
+这三条不是口号，每条在 `qing-plugins` 里对应一个包，包里有「拦什么 / 出处 / 反例测试」。
+
+## 定制点（32 处，按模块）
+
+对上游 `hermes-agent` 的改动按模块归组，每组只写三件事：改了什么、为什么、怎么验。
+
+| 模块 | 改了什么 | 为什么 | 怎么验 |
+|---|---|---|---|
+| 上下文预算 | 注入分层 + 按轮检索替代全量注入 | 239KB → 34KB；命中率改造前 97.8%（stable 口径），当前 97.54%（overall 口径），两者口径不同，同口径复测未做 | 注入量探针 + 回放对比 |
+| 记忆写入 | 写入前机械禁区检查（fail-closed） | 凭据/隐私/临时态不许进长期记忆 | 故意投毒样本必须被拒 |
+| 投递 | 补投 + 通道降级 + 去重 | 单通道失败不能等于没发 | 断网注入测试 |
+| 门禁 | 高危动作 hook 拦截 + 显式豁免标记 | 提示词管不住 rm/推送/重启 | 反例 fixture 必须红 |
+
+其余 28 处见 `PRODUCT_PATCHES.md`，按模块检索，不要从头读。
+
+## In Progress / Roadmap
+
+这个仓是活仓库，下面每一项都带验证方式——写在这里的，都是能被检查的，不是承诺。
+
+| 项 | 状态 | 怎么验 |
+|---|---|---|
+| 能力地图 L3 公开集（按能力分页，含失败模式与可移植性） | 46 页已生成，公开集待过脱敏闸 | 仓内链接可点；每月 1 日自动重生成并公开 diff |
+| 英文版（ARCHITECTURE.en.md） | 未开始，中文优先 | CI 比对中英标题层级/关键数字/表格行数/链接可用性，任一不一致即失败 |
+| 32 处定制点的「怎么验」补齐 | 4/32 | 表格里每行都能指向一条可跑命令或一个 fixture |
+| 已知缺口的认领与关闭 | 进行中 | 缺口清单带 owner 与目标日期 |
+
+上次更新：2026-12-12。每月 1 日自动重生成，diff 公开。
+
+## 脱敏说明：一条能力都没删
+
+公开版对可识别细节做了替换，能力条目 46 → 46，一条不少；只换掉「能被指到具体人或具体单位」的部分。
+
+| 类别 | 公开版写法 | 原文保留在哪 |
+|---|---|---|
+| 客户与行业 | 「某行业客户」「某类交付」 | 私有部署，不外发 |
+| 家庭与生活场景 | 「家庭场景（细节不外发）」 | 私有部署，不外发 |
+| 内网与主机 | 「内网环境」「一台生产机」 | 不外发 |
+| 模型与厂商 | 公版型号名 | 不外发 |
+| 金额与账目 | 量级（三位数 / 数万次） | 原始账目不外发 |
+| 人名与联系方式 | 角色（「使用者」「家人」） | 不外发 |
+
+被替换的地方在正文里标 `[已脱敏：客户行业]` 这样的标签——知道自己删了什么，比假装没删更可信。
+
+## 许可与术语
+
+许可：本仓与 `qing-plugins` 计划采用 MIT（与上游 `hermes-agent` 一致）；`LICENSE` 落地前，仓内容不构成复用授权。这是待办，不是既成事实。
+
+术语：`fail-open`（摘要生成失败退回全文，偏保守但不断服务）与 `fail-closed`（门禁异常一律拦截）是两种取向，不可互换。本仓门禁默认 fail-closed，上下文层默认 fail-open；本仓不用 `fail-open` 一词指代任何门禁行为。
+
+## 数字与口径
+
+**与账号首页（profile）共用同一份口径，两处必须一致；不一致按缺陷处理。**（2026-10-28 实测，脱敏后不可复现）：
+
+- 单月 **86.5 亿 token**，缓存命中 **97.54%**，**68,147 次**调用
+- 上下文注入 **239KB → 34KB**（同一任务回放对比）
+- 单价差 **¥3/M vs ¥0.025/M**（缓存命中与未命中）
+
+公开版不含原始账目，无法在此环境重现；能复现的是 `qing-plugins` 的 CI 与 golden 基线。
+
+## 已知限制
+
+1. 多数能力绑定 Hermes 运行时，换 Agent 需要替换注入层与 hook 层，页面里逐条写了要换什么。
+2. 生产数字来自一台具体机器，不可复现。
+3. 消息通道需对方先建立过会话，冷启动发不出去。
+4. 部分安卓机型无系统级推送，靠前台轮询兜底。
+5. 长任务保活只证明进程在，不证明有进展——进展要看产物。
+
+## 怎么读这个仓
+
+- 想知道「这人怎么想问题」：读上面三条命题 + Roadmap。
+- 想知道「能不能用」：去 `qing-plugins`，跑 CI。
+- 想知道「有哪些能力、边界在哪」：看能力地图 L3（每页含 pattern / 失败模式 / 可移植性 / 证据）。
+- 想找事故经过和编号：本仓不提供，那是内部材料。
 
 ---
 
-## 2026-08 更新
+## English summary
 
-### 新开源仓库（2026-08-06 发布）
+This repository is the "why" layer of a persistent agent system: three design propositions about why prompt-level rules fail, and where enforcement actually lives (hook layer, deterministic evaluators, loud-failure gates). Code lives in `qing-plugins`; the context-engineering case study lives in `hermes-progressive-disclosure`.
 
-- **[hermes-memory-architecture](https://github.com/ohtokaah-sys/hermes-memory-architecture)** — 记忆三层渐进式披露架构开源版：MEMORY 摘要分层注入 + 约束机械守护 + supersedes 去重 + 写入分流 + TTL 生命周期
-- **[ppt-master-kit](https://github.com/ohtokaah-sys/ppt-master-kit)** — PPT 设计 DNA 工具链：三层 DNA 提取/映射/对比/重做 + 视觉逆向方法论
-
-### 方法论沉淀
-
-- [Open-Source Release Privacy Audit](https://github.com/ohtokaah-sys/knowledge-base) — 开源发布隐私审计四件套：词表分层 / LLM 多轮审查语义审计 / git 历史盲区（孤儿分支重建）/ 案例全杀
+Scale (one production machine, 2026-10-28): 8.65B tokens/month, 97.54% cache hit, 68,147 calls; context injection reduced from 239KB to 34KB. Raw ledgers are private and not reproducible here.
