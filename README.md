@@ -71,8 +71,8 @@ English summary at the bottom.
 
 ## 许可与术语
 
-许可：本仓已采用 MIT（见 `LICENSE`，与上游 `hermes-agent` 一致）；`qing-plugins` 尚未选型，
-见其 `LICENSE-TODO.md`。
+许可：本仓已采用 MIT（见 `LICENSE`，与上游 `hermes-agent` 一致）；`qing-plugins` 同样已采用 MIT
+（见其 `LICENSE`，2026-12-13 核实：两仓许可表述与 `LICENSE` 实体一致，`LICENSE-TODO.md` 只留选型过程）。
 
 术语：`fail-open`（摘要生成失败退回全文，偏保守但不断服务）与 `fail-closed`（门禁异常一律拦截）是两种取向，不可互换。本仓门禁默认 fail-closed，上下文层默认 fail-open；本仓不用 `fail-open` 一词指代任何门禁行为。
 
