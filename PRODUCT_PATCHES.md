@@ -470,7 +470,7 @@ P021 的诊断是错误的。`base.py` 的 `extract_media()` 用 `MEDIA_DELIVERY
 - **ADR**: `kb/决策记录/ADR_2026-07-08_memory_read_渐进式披露工具链.md`
 - **回滚**: 恢复 `memory_tool.py.bak.20260708085216`
 
-## P029 — l0-safety-guard 引用确认 + pre_llm_call hook（2026-07-10）
+## P029b（同一轮次的第二条，保留原编号不改语义）— l0-safety-guard 引用确认 + pre_llm_call hook（2026-07-10）
 
 - **文件**: `~/.hermes/plugins/l0-safety-guard/__init__.py`, `plugin.yaml`
 - **改动**:
