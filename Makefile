@@ -1,12 +1,20 @@
-# 本仓只有声明（README / PRODUCT_PATCHES / LICENSE），没有代码与测试。
-# 所以唯一值得机械化的检查是「声明里的数字 == 命令实测」，见 tools/check_claims.py。
+# 本仓只有声明（README / PRODUCT_PATCHES / LICENSE）加检查器（tools/）与其测试（tests/）。
+# 机械化的三件事：①声明里的数字 == 命令实测（claims）②检查器自身行为（test）
+# ③结构债基线数字由命令产出（baseline）。测试只用标准库 unittest，本机无 pytest。
 # 依赖：make、python3（stdlib）、git；不解析 YAML，因此不需要 PyYAML。
-.PHONY: ci claims deps-check
+.PHONY: ci claims test baseline deps-check
 
-ci: deps-check claims
+ci: deps-check claims test
+	@echo "CI PASS：deps-check → claims → test"
 
 claims:
 	python3 tools/check_claims.py
+
+test:
+	python3 -m unittest discover -s tests -v
+
+baseline:
+	python3 tools/gen_quality_baseline.py
 
 deps-check:
 	@missing=""; \

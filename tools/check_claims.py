@@ -28,6 +28,25 @@ def check(name, fn):
         results.append((name, "FAIL", str(e)))
 
 
+def preflight():
+    """目标仓完整性：缺 README/PRODUCT_PATCHES 时给一句人话并 exit 2（不抛 traceback）。"""
+    lost = [n for n in ("README.md", "PRODUCT_PATCHES.md") if not (ROOT / n).is_file()]
+    if lost:
+        print(f"FAIL 缺目标：{ROOT} 下缺 {lost}")
+        print("hint 本工具核对的是仓库声明，须在仓库根（含 README.md 与 PRODUCT_PATCHES.md）里运行")
+        sys.exit(2)
+
+
+def run_cmd(cmd):
+    """跑外部命令；命令不在这台机器上时给一句人话并 exit 2（不留 traceback）。"""
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True)
+    except FileNotFoundError:
+        print(f"FAIL 缺依赖：找不到命令 {cmd[0]}——本检查依赖系统 ls/grep")
+        print("hint 缺依赖判红、不猜结果；在完整 Linux/macOS 环境运行")
+        sys.exit(2)
+
+
 def cn2int(s):
     if s.isdigit():
         return int(s)
@@ -37,7 +56,7 @@ def cn2int(s):
 
 
 def entries():
-    p = subprocess.run(["ls", "-A", str(ROOT)], capture_output=True, text=True)
+    p = run_cmd(["ls", "-A", str(ROOT)])
     return [n for n in p.stdout.split() if n != ".git"]
 
 
@@ -68,8 +87,7 @@ def patch_count():
     m = re.search(r"当前\s*([0-9]+)\s*处", text)
     assert m, "README 里找不到「当前 N 处」这句声明"
     claimed = int(m.group(1))
-    p = subprocess.run(["grep", "-cE", "^## P[0-9]", str(ROOT / "PRODUCT_PATCHES.md")],
-                       capture_output=True, text=True)
+    p = run_cmd(["grep", "-cE", "^## P[0-9]", str(ROOT / "PRODUCT_PATCHES.md")])
     real = int((p.stdout or "0").strip() or 0)
     assert claimed == real, f"README 声称 {claimed} 处，grep 实测 {real} 处"
     return f"{claimed} 处，实测一致"
@@ -88,6 +106,7 @@ def cross_repo_status():
     return sorted(set(re.findall(r"`(packages/[A-Za-z0-9_.\-/]+)`", readme())))
 
 
+preflight()
 check("entries-claim", claims_count)
 check("patch-count", patch_count)
 check("required-files", required_files)

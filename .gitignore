@@ -1,2 +1,4 @@
 *.orig
 audit/
+__pycache__/
+*.pyc

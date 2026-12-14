@@ -517,7 +517,7 @@ P021 的诊断是错误的。`base.py` 的 `extract_media()` 用 `MEDIA_DELIVERY
 
 - **文件**: `pre_push_privacy_check.sh`, `.git/hooks/pre-push`（两个仓库）, `clean_public_repo.sh`
 - **改动**:
-  1. pre_push_privacy_check.sh（45行）——39条正则规则覆盖凭据/人名/主机名/组织/路径/邮箱/手机号
+  1. pre_push_privacy_check.sh（45行）——39条正则规则覆盖凭据/人名/主机名/组织/路径/邮箱/号码类（通讯号码与证件号码）
   2. 两个仓库安装 git pre-push hook → git push 自动触发扫描，PASS 放行，FAIL 阻断
   3. clean_public_repo.sh（39条 sed 替换规则）
   4. 完整清洗公开仓库：HOST_MAIN, $COLLABORATOR, 用户, GROUP, 某外企, 某科技企业 等

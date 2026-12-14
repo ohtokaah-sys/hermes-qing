@@ -1,6 +1,7 @@
 name: ci
 
-# 单仓自足：本仓只有声明，检查 = 「README 里的条目数/补丁数 == ls/grep 实测」+ 入口文件存在。
+# 单仓自足：本仓只有声明 + 检查器，门禁三件 = 「README 里的条目数/补丁数 == ls/grep 实测」
+# + 「检查器自己的行为」（tests/ 的标准库 unittest）+ 入口文件存在。
 # 指向 qing-plugins 的 packages/ 锚点在本仓无从核对，check_claims.py 会显式 SKIP 并计入 summary（不计 pass）。
 on:
   push:
@@ -20,5 +21,5 @@ jobs:
           git --version
           python -V
           python -m pip install --quiet pyyaml && python -c "import yaml; print('pyyaml', yaml.__version__)"
-      - name: make ci（声明与实际核对）
+      - name: make ci（声明核对 + 检查器用例）
         run: make ci
