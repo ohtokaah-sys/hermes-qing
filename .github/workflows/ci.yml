@@ -1,0 +1,24 @@
+name: ci
+
+# 单仓自足：本仓只有声明，检查 = 「README 里的条目数/补丁数 == ls/grep 实测」+ 入口文件存在。
+# 指向 qing-plugins 的 packages/ 锚点在本仓无从核对，check_claims.py 会显式 SKIP 并计入 summary（不计 pass）。
+on:
+  push:
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 声明依赖（make / git / python；PyYAML 装上只为对齐四仓矩阵，本仓不解析 YAML）
+        run: |
+          make --version | head -1
+          git --version
+          python -V
+          python -m pip install --quiet pyyaml && python -c "import yaml; print('pyyaml', yaml.__version__)"
+      - name: make ci（声明与实际核对）
+        run: make ci

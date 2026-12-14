@@ -17,7 +17,7 @@ English summary at the bottom.
 | `qing-plugins` | 怎么实现、怎么测 | 可运行代码 + 测试 + CI |
 | `hermes-progressive-disclosure` | 上下文工程的具体数字与方法 | 案例式长文 |
 
-本仓四个文件（以 `ls -A | grep -v '^\.git$'` 计）：本 README、`PRODUCT_PATCHES.md`（定制点流水，按需查阅，不作为入口）、`LICENSE`（MIT）、`.gitignore`。这里不放代码——代码在 `qing-plugins`，跑得起来、有 golden 基线。
+本仓七个条目（以 `ls -A | grep -v '^\.git$'` 计，含 `tools/`、`.github/` 两个目录）：本 README、`PRODUCT_PATCHES.md`（定制点流水，按需查阅，不作为入口）、`LICENSE`（MIT）、`.gitignore`、`Makefile`（检查入口 `make ci`）、`tools/check_claims.py`（声明核对：条目数/补丁数/入口文件）、`.github/workflows/ci.yml`。这里不放代码——代码在 `qing-plugins`，跑得起来、有 golden 基线。
 
 ## 三条设计命题
 
