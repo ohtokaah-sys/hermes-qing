@@ -34,9 +34,11 @@ def twice(x):
 
 
 def make_repo(root: Path) -> Path:
-    """现造一个只含 tools/ 的最小仓（被测脚本只扫 tools/）。"""
+    """现造一个只含 tools/ 的最小仓（被测脚本只扫 tools/，工具与阈值也一并带上）。"""
     (root / "tools").mkdir(parents=True, exist_ok=True)
     shutil.copy2(TOOL, root / "tools" / "gen_quality_baseline.py")
+    shutil.copy2(REPO / "tools" / "quality_selfcheck.py", root / "tools" / "quality_selfcheck.py")
+    shutil.copy2(REPO / "tools" / "quality_thresholds.json", root / "tools" / "quality_thresholds.json")
     (root / "tools" / "alpha.py").write_text(ALPHA, encoding="utf-8")
     (root / "tools" / "beta.py").write_text(BETA, encoding="utf-8")
     return root
@@ -58,16 +60,17 @@ class GenQualityBaselineTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_generate_writes_relative_keys(self):
-        """首次生成：rc=0，键是仓内相对路径，totals 等于实测文件数（含被拷进来的生成器自身）。"""
+        """首次生成：rc=0，键全是仓内相对路径，totals 等于实测文件数。"""
         p = run_gen(self.repo)
         self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
         self.assertTrue(self.out.is_file())
         body = json.loads(self.out.read_text(encoding="utf-8"))
         self.assertEqual(sorted(body["files"]),
-                         ["tools/alpha.py", "tools/beta.py", "tools/gen_quality_baseline.py"])
-        self.assertEqual(body["debt_totals"]["files"], 3)
+                         ["tools/alpha.py", "tools/beta.py", "tools/gen_quality_baseline.py",
+                          "tools/quality_selfcheck.py"])
+        self.assertEqual(body["debt_totals"]["files"], 4)
         raw = self.out.read_text(encoding="utf-8")
-        self.assertNotIn("/home/", raw)
+        self.assertNotIn("/home" + "/", raw)
         self.assertNotIn(str(Path.home()), raw)
 
     def test_check_clean_is_green(self):

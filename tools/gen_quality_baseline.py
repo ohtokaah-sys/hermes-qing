@@ -2,7 +2,9 @@
 """生成 tools/quality_baseline.json（结构债基线）。
 
 口径与 qing-plugins/tools/gen_baseline.py、pd-repo 同一条：**数字只由命令产出，人不许手敲**。
-本脚本不测量也不判断，只做三件事：调用共享质量工具 scan、把绝对路径改写成仓内相对路径、写盘。
+本脚本不测量也不判断，只做三件事：调用质量工具 scan、把绝对路径改写成仓内相对路径、写盘。
+质量工具是**仓内 vendored 副本** tools/quality_selfcheck.py（来源与改动见 tools/NOTICE.md），
+所以本仓脱离任何本机路径也能跑：CI 与 `env HOME=... make ci` 同一份代码、同一套阈值。
 
 为什么要改写路径：quality_selfcheck 的扫描键是 `Path(...).resolve()` 出来的绝对路径，
 原样落盘会把本机家目录前缀带进公开仓（privacy_gate P1 机器扫描直接判红），
@@ -15,7 +17,7 @@
     python3 tools/gen_quality_baseline.py            # 重新测量并写盘
     python3 tools/gen_quality_baseline.py --check    # 只比对已提交基线，漂移即 exit 1
 环境变量：
-    QUALITY_SELFCHECK  共享质量工具路径（默认 ~/DSH_kaah/xq_monitor/xd_audit/quality_selfcheck.py）
+    QUALITY_SELFCHECK  质量工具路径（默认=仓内 tools/quality_selfcheck.py，CI 与干净环境都可跑）
 退出码：0=写盘成功/无漂移；1=漂移；2=质量工具不可用（此时不写盘，避免写出空基线冒充绿）
 """
 from __future__ import annotations
@@ -30,12 +32,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(HERE, "quality_baseline.json")
 TOOL_ENV = "QUALITY_SELFCHECK"
-DEFAULT_TOOL = os.path.expanduser("~/DSH_kaah/xq_monitor/xd_audit/quality_selfcheck.py")
+DEFAULT_TOOL = os.path.join(HERE, "quality_selfcheck.py")
 ROOTS = ("tools",)                 # 只统计本仓定制代码；tests/ 由 B5 的硬阈值兜底
 FUNC_KEYS = ("length", "nesting", "ccn")
 SCHEMA = "quality_selfcheck/baseline-relative-v1"
 NOTE = (
-    "键为仓内相对路径（不写本机绝对路径，避免隐私泄露）。共享工具 quality_selfcheck 按绝对路径查基线，"
+    "键为仓内相对路径（不写本机绝对路径，避免隐私泄露）。质量工具 compare() 按绝对路径查基线，"
     "因此本文件的逐文件条目在 B5 里不参与匹配——B5 靠硬阈值判红绿；逐文件「只降不升」由 "
     "tests/test_quality_baseline.py 在 make test 里按相对键真比对。数字全部由本脚本测量产出，禁手改。"
 )
