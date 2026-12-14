@@ -111,7 +111,7 @@ check("entries-claim", claims_count)
 check("patch-count", patch_count)
 check("required-files", required_files)
 
-# 跨仓锚点：单仓克隆无从核对 → SKIP 行，明确不计 pass（与 forest 的 anchors 口径一致）
+# 跨仓锚点：单仓克隆无从核对 → SKIP 行，既不计 pass 也不计 fail（别的仓的 anchors 口径本仓无从核对，不引）
 refs = cross_repo_status()
 if refs:
     results.append(("cross-repo-anchors", "SKIP",
@@ -128,5 +128,5 @@ print(f"pass={passed} fail={failed} skip={skipped} of {len(results)} checks")
 if failed:
     sys.exit(1)
 if skipped:
-    print(f"OK 本仓声明与实测一致；SKIP {skipped} 项（跨仓锚点，不计通过）")
+    print(f"OK 无 FAIL；SKIP {skipped} 项跨仓锚点未核（不计通过，也不等于已核对）")
 sys.exit(0)

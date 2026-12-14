@@ -12,6 +12,7 @@
 本文件负责三件事：真仓必须干净、夹具注入必须红、正对照必须绿。
 """
 
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -25,9 +26,11 @@ import hygiene_lib as hz  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 
-# 全部在运行时拼接：本文件自己也不留可被扫中的字面量
-HOME_PATH = "/" + "home/" + "ohtok"
-PRIVATE = "DSH" + "_kaah"
+# 全部在运行时拼接：本文件自己也不留可被扫中的字面量。
+# 用 join 而不是 "a" + "b"：CPython 会把常量拼接折叠成完整字面量编进 .pyc，
+# 源码干净而字节码有残留（评审 Y2/Y3 那条）。join 是调用，不折叠。
+HOME_PATH = "/".join(("", "home", "ohtok"))
+PRIVATE = "".join(("DSH", "_kaah"))
 
 
 def write(root: Path, rel: str, text: str) -> None:
@@ -75,12 +78,45 @@ class RepoHygieneTest(unittest.TestCase):
         self.assertIn("docs/run.md:1", hits[0])
 
     def test_pyc_is_scanned(self):
-        """commit 进仓的 .pyc 也要扫字节：常量可能被折进字节码。"""
+        """.pyc 按字节扫（常量可能被折进字节码）——只限不在 SKIP_DIRS 生成目录里的 .pyc；
+        __pycache__ 下的字节码不扫，改由 test_no_tracked_bytecode 守「tracked .pyc 必须 0」。"""
         (self.root / "tools").mkdir()
         (self.root / "tools" / "stale.pyc").write_bytes(b"\x00\x01" + HOME_PATH.encode() + b"\x00")
         hits = hz.scan_hits(self.root)
         self.assertTrue(hits, "仓里的 .pyc 没被扫")
         self.assertIn("tools/stale.pyc", hits[0])
+
+    def test_pycache_dir_is_skipped_by_design(self):
+        """生成目录里的 .pyc 不扫：那是解释器为本仓源码刚编出来的缓存，扫它等于让尺子判自己红。
+        钉住这个口径，免得有人把 __pycache__ 从 SKIP_DIRS 里删掉后以为更严、实际更吵。"""
+        (self.root / "tools" / "__pycache__").mkdir(parents=True)
+        target = self.root / "tools" / "__pycache__" / "stale.cpython-312.pyc"
+        target.write_bytes(b"\x00" + HOME_PATH.encode() + b"\x00")
+        self.assertEqual(hz.scan_hits(self.root), [])
+
+    # ---- 字节码进仓 = 红（口径比「扫 .pyc」更严：连 __pycache__ 里的也算） ----------
+
+    def test_no_tracked_bytecode(self):
+        """被 git 跟踪的 .pyc/.pyo 必须为 0：字节码进仓就绕过了所有按文本的口径检查。"""
+        proc = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z"],
+                              capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        tracked = [p for p in proc.stdout.split("\0") if p]
+        self.assertGreater(len(tracked), 0, "git ls-files 空 ⇒ 这条断言此刻没覆盖任何文件")
+        self.assertEqual(hz.tracked_bytecode(tracked), [], "仓里跟进了字节码")
+
+    def test_tracked_bytecode_ruler_is_not_blind(self):
+        """同一把尺子喂进 .pyc/.pyo 必须命中——否则上面的「0」可能只是它永远不命中。"""
+        self.assertEqual(
+            hz.tracked_bytecode(["tools/a.py", "tools/b.PYC", "__pycache__/c.pyo"]),
+            ["__pycache__/c.pyo", "tools/b.PYC"])
+
+    def test_pycache_is_gitignored(self):
+        """.gitignore 必须覆盖 __pycache__/ 与 *.pyc：本地字节码残留不出仓的前提。"""
+        for probe in ("tests/__pycache__/probe.cpython-312.pyc", "stale.pyc"):
+            proc = subprocess.run(["git", "-C", str(REPO), "check-ignore", "-q", "--no-index", probe],
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, f"{probe} 未被 .gitignore 覆盖")
 
     def test_home_placeholder_stays_green(self):
         """脱敏占位符 `/home/USER/...` 是台账写法，不该误红。"""

@@ -16,6 +16,11 @@ SKIP_SUFFIX = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff", ".woff2",
                ".pdf", ".zip", ".gz", ".tar"}
 # 字节码按字节扫：CPython 会把常量字面量折进 .pyc，源码干净不代表字节码干净
 BINARY_SUFFIX = {".pyc", ".pyo"}
+# 口径（评审 R2 指出的自相矛盾，二选一取「换更强的保证」）：__pycache__ 在 SKIP_DIRS 里 ⇒ 生成目录下的
+# .pyc 不扫——那正是解释器为本仓源码刚编出来的字节码，扫它等于让尺子把自己判红。取而代之的保证是
+# tracked_bytecode()：**被 git 跟踪的 .pyc/.pyo 必须为 0**。这条比「扫已 commit 的 .pyc」更严，也没有
+# 「.pyc 正好躺在 __pycache__ 里就漏掉」的口子（由 test_repo_hygiene 对真仓机械判定）。
+BYTECODE_SUFFIX = (".pyc", ".pyo")
 # 唯一豁免：出处说明必须点名上游
 PROVENANCE_DOCS = {"tools/NOTICE.md"}
 
@@ -36,6 +41,12 @@ def _patterns() -> tuple:
 
 
 PATTERNS = _patterns()
+
+
+def tracked_bytecode(paths) -> list:
+    """从 `git ls-files` 的路径集合里挑出被跟踪的字节码；空列表 = 干净。"""
+    return sorted(str(p) for p in paths
+                  if str(p).lower().endswith(BYTECODE_SUFFIX))
 
 
 def iter_files(root):
