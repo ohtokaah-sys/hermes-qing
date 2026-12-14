@@ -11,7 +11,8 @@
 所以这里的键一律是仓内相对路径（如 `tools/check_claims.py`）。
 代价要讲清楚：共享工具 compare() 是按绝对路径查基线的，相对键在它那里匹配不上，
 **B5 那一道靠的是硬阈值（文件 600 行 / 函数 80 行 / 嵌套 4 / CCN 15 / 裸 except>0）**，
-逐文件「只降不升」由 tests/test_quality_baseline.py（`make test` 里跑）按相对键真比对。
+逐文件比对由本脚本 --check 按相对键做「逐键严格相等」：涨是漂移，**降也是漂移**，键增删同样漂移——
+基线不是「下限」，是「当前实况的快照」；要改就重跑 `make baseline`，让改动进 git diff 见人。
 
 用法：
     python3 tools/gen_quality_baseline.py            # 重新测量并写盘
@@ -101,39 +102,69 @@ def write_body(body: dict) -> None:
 
 
 def drift_file(rel: str, data: dict, old: dict) -> list[str]:
-    """单文件对基线的漂移：文件行数、函数三指标、裸 except 只降不升。"""
+    """单文件对基线：**逐键严格相等**。
+
+    涨（新债/旧债变重）与降（有人顺手改瘦了但没重测）都判红，理由同一个：
+    基线必须是「当前实况的快照」，否则「+999 行也算没漂移」这种缺口就永远存在——
+    只要判据是「只降不升」，把基线数字往上改就能静默藏债。要改基线，跑 `make baseline`。
+    """
+    if data == old:
+        return []
     out = []
-    if data["file_lines"] > old.get("file_lines", 0):
+    if data["file_lines"] != old.get("file_lines"):
         out.append(f"DRIFT {rel}: file_lines {old.get('file_lines')}->{data['file_lines']}")
-    old_funcs = old.get("funcs") or {}
-    for name, func in data["funcs"].items():
-        base = old_funcs.get(name)
-        if base is None:
-            continue
-        out += [f"DRIFT {rel}: func_{key}[{name}] {base.get(key)}->{func[key]}"
-                for key in FUNC_KEYS if func[key] > base.get(key, 0)]
-    if data["wide_except"] > old.get("wide_except", 0):
-        out.append(f"DRIFT {rel}: wide_except {old.get('wide_except')}->{data['wide_except']}")
+    old_funcs_raw = old.get("funcs")
+    new_funcs_raw = data.get("funcs")
+    old_funcs: dict = old_funcs_raw if isinstance(old_funcs_raw, dict) else {}
+    new_funcs: dict = new_funcs_raw if isinstance(new_funcs_raw, dict) else {}
+    for name in sorted(set(new_funcs) | set(old_funcs)):
+        if name not in old_funcs:
+            out.append(f"DRIFT {rel}: 基线外新增函数 {name}")
+        elif name not in new_funcs:
+            out.append(f"DRIFT {rel}: 基线内函数消失 {name}")
+        else:
+            base_raw = old_funcs[name]
+            base: dict = base_raw if isinstance(base_raw, dict) else {}
+            out += [f"DRIFT {rel}: func_{key}[{name}] {base.get(key)}->{new_funcs[name][key]}"
+                    for key in FUNC_KEYS if new_funcs[name][key] != base.get(key)]
+    if data.get("wide_except") != old.get("wide_except"):
+        out.append(f"DRIFT {rel}: wide_except {old.get('wide_except')}->{data.get('wide_except')}")
+    if set(data) != set(old):
+        out.append(f"DRIFT {rel}: 结构键不一致 {sorted(set(data) ^ set(old))}")
+    if not out:
+        out.append(f"DRIFT {rel}: 条目与基线不相等（差异不在上面这些字段里）")
     return out
 
 
-def drift_new_file(rel: str, data: dict, qs) -> list[str]:
-    return [f"DRIFT {rel}: 基线外新增文件已带债 {item}" for item in qs.new_debt(data)]
+def drift_new_file(rel: str, data: dict) -> list[str]:
+    """键集合不同即红：基线外的文件先登记（make baseline），才谈得上「有没有变坏」。"""
+    return [f"DRIFT {rel}: 基线外新增文件（实测 file_lines={data['file_lines']}，先 make baseline 登记）"]
+
+
+def drift_totals(body: dict, base: dict) -> list[str]:
+    """debt_totals 严格相等：总量上调（藏债）与下调（基线不是实况）都红。"""
+    now = body["debt_totals"]
+    old = base.get("debt_totals")
+    if not isinstance(old, dict):
+        return ["DRIFT 基线缺 debt_totals（先跑 make baseline）"]
+    out = [f"DRIFT 总量 {key} {old.get(key)}->{now[key]}"
+           for key in sorted(now) if now[key] != old.get(key)]
+    out += [f"DRIFT 总量 基线多出键 {key}" for key in sorted(set(old) - set(now))]
+    return out
 
 
 def drift_lines(body: dict, base: dict) -> list[str]:
-    """当前实测 vs 已提交基线：返回漂移明细（空 = 无漂移）。"""
-    qs = import_tool(os.environ.get(TOOL_ENV) or DEFAULT_TOOL)
+    """当前实测 vs 已提交基线：键集合、逐键严格相等、debt_totals 严格相等（空 = 无漂移）。"""
     base_files = base.get("files") or {}
+    now_files = body["files"]
     out: list[str] = []
-    for rel in sorted(body["files"]):
-        data = body["files"][rel]
+    for rel in sorted(now_files):
         old = base_files.get(rel)
-        out += drift_new_file(rel, data, qs) if old is None else drift_file(rel, data, old)
-    base_total = int((base.get("debt_totals") or {}).get("violations", -1))
-    now_total = int(body["debt_totals"]["violations"])
-    if 0 <= base_total < now_total:
-        out.append(f"DRIFT 总量 violations {base_total}->{now_total}（只降不升）")
+        out += (drift_new_file(rel, now_files[rel]) if old is None
+                else drift_file(rel, now_files[rel], old))
+    out += [f"DRIFT {rel}: 基线内文件已从扫描面消失（删/改名也算漂移）"
+            for rel in sorted(set(base_files) - set(now_files))]
+    out += drift_totals(body, base)
     return out
 
 

@@ -7,7 +7,7 @@
 （取用时 310 行 / 16030 字节。注意：它不是 qing-plugins 仓的文件，那边只有 quality_checks.py、
 quality_thresholds.json、quality_baseline.json。）
 
-与来源的全部差异（`difflib` 实测：就下面 3 处，其余逐字相同；改后 311 行 / 16128 字节。
+与来源的全部差异（`difflib` 实测：3 个差异块，对应下面 4 处改动，其余逐字相同；改后 311 行 / 16157 字节。
 原值按脱敏引用，家目录用户名以 `<user>` 代替）：
 
 1. 新增 1 行注释（在 `DEFAULT_ROOTS` 上方）：
@@ -15,6 +15,9 @@ quality_thresholds.json、quality_baseline.json。）
 2. `DEFAULT_ROOTS`：由写死的组内目录绝对路径（`["/home/<user>/<组内目录>"]`）改为 `["."]`
 3. `DEFAULT_THRESHOLDS`：由写死的绝对路径（`"/home/<user>/<…>/qing-plugins/tools/quality_thresholds.json"`）
    改为 `os.path.join(os.path.dirname(os.path.abspath(__file__)), "quality_thresholds.json")`
+4. 修正文件头第 4–5 行注释（**行数不变**）：原文写「读 qing-plugins/tools/quality_thresholds.json」，
+   而实现读的是 `DEFAULT_THRESHOLDS`（与本文件同目录那份）——注释与代码不符，按实现改写；
+   这也是上游的一处笔误，不是本仓造成的。
 
 为什么改这两处（外加那行注释）：公开仓不许留本机绝对路径（隐私闸 P1 判红），且 CI / 干净环境里没有那些目录。
 调用方（`tools/gen_quality_baseline.py`）本来就显式传 `--root`，改默认值不影响测量结果。
@@ -33,7 +36,7 @@ quality_thresholds.json、quality_baseline.json。）
 
 ## 维护规则
 
-- 升级 vendored 工具 = 重新拷贝 + 只改上面那两处（外加那行注释）+ 更新本文件记录，并在同一个 commit 里跑 `make baseline`。
+- 升级 vendored 工具 = 重新拷贝 + 只改上面 4 处 + 更新本文件记录（行数/字节数用 `wc -l` 与 `stat -c%s` 现读，不手抄），并在同一个 commit 里跑 `make baseline`。
 - 不许在 vendored 副本里加本仓私有逻辑；本仓自己的测量逻辑放 `tools/gen_quality_baseline.py`。
 - 不许新增任何指向仓外或本机目录的默认路径：`tests/test_repo_hygiene.py` 会扫全仓并判红
   （本文件是唯一例外：它必须写清来源路径，那是溯源信息，不是运行依赖）。

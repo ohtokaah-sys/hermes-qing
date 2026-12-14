@@ -6,6 +6,7 @@
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -81,7 +82,7 @@ class GenQualityBaselineTest(unittest.TestCase):
         self.assertIn("drift=0", p.stdout)
 
     def test_check_detects_drift_as_red(self):
-        """给已有文件加行（只升不降）→ --check 判红 rc=1，并指名文件。"""
+        """给已有文件加行（变坏）→ --check 判红 rc=1，并指名文件。"""
         self.assertEqual(run_gen(self.repo).returncode, 0)
         with open(self.repo / "tools" / "alpha.py", "a", encoding="utf-8") as fh:
             fh.write("# 注释一行\n# 注释两行\n# 注释三行\n")
@@ -89,6 +90,49 @@ class GenQualityBaselineTest(unittest.TestCase):
         self.assertEqual(p.returncode, 1)
         self.assertIn("DRIFT", p.stdout)
         self.assertIn("tools/alpha.py", p.stdout)
+
+    def test_file_line_criterion_is_live(self):
+        """锁住 vendored 判定本身：601 行文件必须被记成 1 处违反。
+
+        判据被改成永不命中（`if data["file_lines"] > MAX_FILE_LINES` → `if False`）时，
+        violations 会掉到 0，这条 FAILED——不会「悄悄变绿」。
+        顺带验 D1：基线外的 601 行文件 = 漂移，rc=1 且 drift>=1。
+        """
+        self.assertEqual(run_gen(self.repo).returncode, 0)
+        (self.repo / "tools" / "big601.py").write_text(
+            "".join(f"V{i} = {i}\n" for i in range(601)), encoding="utf-8")
+        p = run_gen(self.repo, "--check")
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("DRIFT tools/big601.py", p.stdout)
+        self.assertGreaterEqual(int(re.findall(r"drift=(\d+)", p.stdout)[-1]), 1, p.stdout)
+        self.assertEqual(run_gen(self.repo).returncode, 0)
+        body = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(body["files"]["tools/big601.py"]["file_lines"], 601)
+        self.assertGreaterEqual(body["debt_totals"]["violations"], 1,
+                                "601 行的文件没被记成违反：file_lines 判据失效了")
+
+    def _tamper(self, bump: int) -> subprocess.CompletedProcess:
+        """改基线里的数字（不动任何源码），再 --check。"""
+        self.assertEqual(run_gen(self.repo).returncode, 0)
+        body = json.loads(self.out.read_text(encoding="utf-8"))
+        body["files"]["tools/alpha.py"]["file_lines"] += bump
+        body["debt_totals"]["violations"] += bump
+        self.out.write_text(json.dumps(body, ensure_ascii=False, indent=2, sort_keys=True),
+                            encoding="utf-8")
+        return run_gen(self.repo, "--check")
+
+    def test_baseline_raise_is_red(self):
+        """把基线数字往上改（把债藏进基线）：必须红——否则「+999 也算没漂移」。"""
+        p = self._tamper(999)
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("DRIFT tools/alpha.py", p.stdout)
+        self.assertIn("DRIFT 总量 violations", p.stdout)
+
+    def test_baseline_lower_is_red(self):
+        """往下改 1 也是红：基线是实况快照，不是可以随便放松的下限。"""
+        p = self._tamper(-1)
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("DRIFT tools/alpha.py", p.stdout)
 
     def test_check_without_baseline_exit2(self):
         """没有基线就跑 --check：rc=2、给一句人话、不打 traceback。"""

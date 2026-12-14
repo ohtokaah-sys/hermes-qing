@@ -2,10 +2,10 @@
 # 机械化的三件事：①声明里的数字 == 命令实测（claims）②检查器自身行为（test）
 # ③结构债基线数字由命令产出（baseline）。测试只用标准库 unittest，本机无 pytest。
 # 依赖：make、python3（stdlib）、git；不解析 YAML，因此不需要 PyYAML。
-.PHONY: ci claims test baseline deps-check
+.PHONY: ci claims test baseline baseline-check deps-check
 
-ci: deps-check claims test
-	@echo "CI PASS：deps-check → claims → test"
+ci: deps-check claims baseline-check test
+	@echo "CI PASS：deps-check → claims → baseline-check → test"
 
 claims:
 	python3 tools/check_claims.py
@@ -15,6 +15,9 @@ test:
 
 baseline:
 	python3 tools/gen_quality_baseline.py
+
+baseline-check:
+	python3 tools/gen_quality_baseline.py --check
 
 deps-check:
 	@missing=""; \

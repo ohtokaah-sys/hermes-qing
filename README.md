@@ -51,7 +51,7 @@ English summary at the bottom.
 | 项 | 状态 | 怎么验 |
 |---|---|---|
 | 能力地图 L3 公开集（按能力分页，含失败模式与可移植性） | 已生成并公开发布（`hermes-capability-forest`；页数以该仓 `ls capabilities/*.md` 的条目数为准，不手抄） | 仓内链接可点；公开集刷新是手动流程（重生成 → 脱敏签字 → 推 main），见该仓 README |
-| 英文版（ARCHITECTURE.en.md） | 未开始，中文优先 | CI 比对中英标题层级/关键数字/表格行数/链接可用性，任一不一致即失败 |
+| 英文版（ARCHITECTURE.en.md） | 未开始，中文优先 | 现在**没有**任何中英比对实现（不是漏写，是没做）：`grep -RnE 'ARCHITECTURE\.en' tools tests .github ; echo rc=$?` 应当搜不到东西（1 命中为 0）——英文版落地时再同步补检查器，届时这一行改成那台检查器的可跑命令 |
 | 定制点「怎么验」补齐 | 4/32（分母以 `grep -cE '^## P[0-9]' PRODUCT_PATCHES.md` 为准） | 表格里每行都能指向一条可跑命令或一个 fixture |
 | 已知缺口的认领与关闭 | 进行中 | 缺口清单带 owner 与目标日期 |
 

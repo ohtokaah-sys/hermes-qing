@@ -63,22 +63,27 @@
       "wide_except": 0
     },
     "tools/gen_quality_baseline.py": {
-      "file_lines": 162,
+      "file_lines": 193,
       "funcs": {
         "drift_file": {
-          "ccn": 6,
-          "length": 15,
-          "nesting": 2
+          "ccn": 9,
+          "length": 33,
+          "nesting": 3
         },
         "drift_lines": {
-          "ccn": 6,
-          "length": 14,
+          "ccn": 3,
+          "length": 13,
           "nesting": 1
         },
         "drift_new_file": {
           "ccn": 1,
-          "length": 2,
+          "length": 3,
           "nesting": 0
+        },
+        "drift_totals": {
+          "ccn": 2,
+          "length": 10,
+          "nesting": 1
         },
         "fail": {
           "ccn": 1,
@@ -243,7 +248,7 @@
     },
     "max_file_lines": 600,
     "quality_selfcheck": "quality_selfcheck.py",
-    "recorded_at": "2026-12-14T19:52:05+08:00",
+    "recorded_at": "2026-12-14T21:34:24+08:00",
     "thresholds": "quality_thresholds.json",
     "thresholds_sha256": "bb4aad4603c3abb70d67aef61798c68144a5d672f2dd696eae55de98ba79e335",
     "tool": "tools/gen_quality_baseline.py"
