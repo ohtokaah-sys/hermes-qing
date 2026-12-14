@@ -1,5 +1,8 @@
 # hermes-qing · 一个常驻 Agent 的工程化护栏
 
+> **脱敏声明 · Desensitization notice**：本仓为脱敏公开版。可识别细节（家庭/客户/内网/主机/模型/金额）已替换为类别描述；**脱敏处理可能造成信息损失**，部分能力与效果无法在此复现或验证，以实际交付为准。
+> **Public edition** — Desensitized public edition. Desensitization may cause information loss; some results cannot be reproduced here.
+
 > 这个仓库展示的不是「功能多」，而是**为不可靠的 LLM Agent 设计可判定、可审计、可回滚的护栏**：让每个自主动作都有判据、有证据、有回退路径。能力本身只是这套方法论的实例。
 
 English summary at the bottom.
@@ -14,7 +17,7 @@ English summary at the bottom.
 | `qing-plugins` | 怎么实现、怎么测 | 可运行代码 + 测试 + CI |
 | `hermes-progressive-disclosure` | 上下文工程的具体数字与方法 | 案例式长文 |
 
-本仓四个文件：本 README、`PRODUCT_PATCHES.md`（定制点流水，按需查阅，不作为入口）、`LICENSE`（MIT）、`.gitignore`。这里不放代码——代码在 `qing-plugins`，跑得起来、有 golden 基线。
+本仓四个文件（以 `ls -A | grep -v '^\.git$'` 计）：本 README、`PRODUCT_PATCHES.md`（定制点流水，按需查阅，不作为入口）、`LICENSE`（MIT）、`.gitignore`。这里不放代码——代码在 `qing-plugins`，跑得起来、有 golden 基线。
 
 ## 三条设计命题
 
@@ -23,14 +26,14 @@ English summary at the bottom.
 | 命题 | 做法 | 执法在哪 |
 |---|---|---|
 | 提示词挡不住误操作 | 高危动作在执行层拦截，不靠模型自觉 | hook 层（`packages/destructive-gate`、`packages/l0-safety-guard`） |
-| 模型自审不可靠 | 自审只做提示，判定交给确定性检查 | 判据表（`packages/claim-verify-gate`、`packages/intent-drift-guard`） |
-| 静默失败比失败更贵 | 失败必须出声，禁止「看起来正常」 | 出口闸（`packages/conclusion-anchor`、`packages/cron-create-gate`） |
+| 模型自审不可靠 | 自审只做提示，判定交给确定性检查 | 判据在 `packages/l0-safety-guard`（YAML 规则）与 `packages/destructive-gate`（判据表）；`packages/claim-verify-gate` 已退役为拒止桩（转换在现码下恒返回 `None`：扫描脚本 `sys.exit(78)`，`_scan` 只在 rc=1 时返回违规），`packages/intent-drift-guard` 只做提醒注入、不做判定 |
+| 静默失败比失败更贵 | 失败必须出声，禁止「看起来正常」 | 拦截时给可读理由（`packages/l0-safety-guard` / `packages/destructive-gate`）+ 降级留痕；`packages/cron-create-gate` 只写 advisory 日志、不阻断，`packages/conclusion-anchor` 已退役、不注册 hook（职责移交 output-orchestrator） |
 
-这三条不是口号，每条在 `qing-plugins` 里对应一个包，包里有「拦什么 / 出处 / 反例测试」。
+这三条不是口号：每条在 `qing-plugins` 里都能指到具体包，包索引的「类型」列写明它实际做到哪一档——拦截 / 改写 / 提醒 / 建议 / 观测；**不是每个包都拦**，把某个包说成「判据」或「出口闸」之前，先看那一列。
 
-## 定制点（32 处，按模块）
+## 定制点（按模块）
 
-对上游 `hermes-agent` 的改动按模块归组，每组只写三件事：改了什么、为什么、怎么验。
+对上游 `hermes-agent` 的改动按模块归组，每组只写三件事：改了什么、为什么、怎么验。**条数不手抄**：以 `grep -cE '^## P[0-9]' PRODUCT_PATCHES.md` 为准（当前 32 处，编号有跳号，见 `PRODUCT_PATCHES.md`）。
 
 | 模块 | 改了什么 | 为什么 | 怎么验 |
 |---|---|---|---|
@@ -39,7 +42,7 @@ English summary at the bottom.
 | 投递 | 补投 + 通道降级 + 去重 | 单通道失败不能等于没发 | 断网注入测试 |
 | 门禁 | 高危动作 hook 拦截 + 显式豁免标记 | 提示词管不住 rm/推送/重启 | 反例 fixture 必须红 |
 
-其余 28 处见 `PRODUCT_PATCHES.md`，按模块检索，不要从头读。
+其余条目见 `PRODUCT_PATCHES.md`（条数以该文件 `^## P` 标题计数为准），按模块检索，不要从头读。
 
 ## In Progress / Roadmap
 
@@ -47,16 +50,16 @@ English summary at the bottom.
 
 | 项 | 状态 | 怎么验 |
 |---|---|---|
-| 能力地图 L3 公开集（按能力分页，含失败模式与可移植性） | 46 页已生成并公开发布（`hermes-capability-forest`） | 仓内链接可点；公开集刷新是手动流程（重生成 → 脱敏签字 → 推 main），见该仓 README |
+| 能力地图 L3 公开集（按能力分页，含失败模式与可移植性） | 已生成并公开发布（`hermes-capability-forest`；页数以该仓 `ls capabilities/*.md` 的条目数为准，不手抄） | 仓内链接可点；公开集刷新是手动流程（重生成 → 脱敏签字 → 推 main），见该仓 README |
 | 英文版（ARCHITECTURE.en.md） | 未开始，中文优先 | CI 比对中英标题层级/关键数字/表格行数/链接可用性，任一不一致即失败 |
-| 32 处定制点的「怎么验」补齐 | 4/32 | 表格里每行都能指向一条可跑命令或一个 fixture |
+| 定制点「怎么验」补齐 | 4/32（分母以 `grep -cE '^## P[0-9]' PRODUCT_PATCHES.md` 为准） | 表格里每行都能指向一条可跑命令或一个 fixture |
 | 已知缺口的认领与关闭 | 进行中 | 缺口清单带 owner 与目标日期 |
 
-上次更新：2026-12-13。公开集刷新是手动流程，签字门槛见 `hermes-capability-forest` README。
+上次更新：2026-12-14。公开集刷新是手动流程，签字门槛见 `hermes-capability-forest` README。
 
 ## 脱敏说明：一条能力都没删
 
-公开版对可识别细节做了替换，能力条目 46 → 46，一条不少；只换掉「能被指到具体人或具体单位」的部分。
+公开版对可识别细节做了替换，能力条目数量公开前后一致（页数以 `hermes-capability-forest` 仓 `ls capabilities/*.md | wc -l` 为准，不手抄），一条不少；只换掉「能被指到具体人或具体单位」的部分。
 
 | 类别 | 公开版写法 | 原文保留在哪 |
 |---|---|---|
@@ -80,8 +83,8 @@ English summary at the bottom.
 
 **与账号首页（profile）共用同一份口径，两处必须一致；不一致按缺陷处理。**（2026-10-28 实测，脱敏后不可复现）：
 
-- 单月 **86.5 亿 token**，缓存命中 **97.54%**，**68,147 次**调用
-- 上下文注入 **239KB → 34KB**（同一任务回放对比）
+- 单月 **86.5 亿 token**，缓存命中 **97.54%**，**68,147 次**调用（口径：2026-10-28 单台生产机实测；原始账目未发布，脱敏后不可复现）
+- 上下文注入 **239KB → 34KB**（同一任务回放对比；口径同上，脱敏后不可复现）
 - 单价差 **¥3/M vs ¥0.025/M**（缓存命中与未命中）
 
 公开版不含原始账目，无法在此环境重现；能复现的是 `qing-plugins` 的 CI 与 golden 基线。
@@ -105,6 +108,6 @@ English summary at the bottom.
 
 ## English summary
 
-This repository is the "why" layer of a persistent agent system: three design propositions about why prompt-level rules fail, and where enforcement actually lives (hook layer, deterministic evaluators, loud-failure gates). Code lives in `qing-plugins`; the context-engineering case study lives in `hermes-progressive-disclosure`.
+This repository is the "why" layer of a persistent agent system: three design propositions about why prompt-level rules fail, and where enforcement actually lives (the hook layer). Packages that only advise, remind or observe are labelled as such in `qing-plugins`, not presented as gates. Code lives in `qing-plugins`; the context-engineering case study lives in `hermes-progressive-disclosure`.
 
-Scale (one production machine, 2026-10-28): 8.65B tokens/month, 97.54% cache hit, 68,147 calls; context injection reduced from 239KB to 34KB. Raw ledgers are private and not reproducible here.
+Scale (one production machine, 2026-10-28): 8.65B tokens/month, 97.54% cache hit, 68,147 calls; context injection reduced from 239KB to 34KB. Raw ledgers are private and not reproducible here.（口径：2026-10-28 实测，脱敏后不可复现）
