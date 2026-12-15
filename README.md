@@ -3,7 +3,7 @@
 > **脱敏声明 · Desensitization notice**：本仓为脱敏公开版。可识别细节（家庭/客户/内网/主机/模型/金额）已替换为类别描述；**脱敏处理可能造成信息损失**，部分能力与效果无法在此复现或验证，以实际交付为准。
 > **Public edition** — Desensitized public edition. Desensitization may cause information loss; some results cannot be reproduced here.
 
-> 这个仓库展示的不是「功能多」，而是**为不可靠的 LLM Agent 设计可判定、可审计、可回滚的护栏**：让每个自主动作都有判据、有证据、有回退路径。能力本身只是这套方法论的实例。
+> 这个仓库展示的不是「功能多」，而是**给不可靠的 LLM Agent 装上可判定的护栏**：每个自主动作都有判据、有证据、有回退路径。能力只是这套方法论的实例。
 
 ## 这个仓是什么
 
@@ -46,7 +46,7 @@ python3 tools/ci_entry.py --json     # stdout 单个 JSON 对象；成功路径 
 3. 消息通道需对方先建立过会话，冷启动发不出去。
 4. 部分安卓机型无系统级推送，靠前台轮询兜底。
 5. 长任务保活只证明进程在，不证明有进展——进展要看产物。
-6. 代码侧仍有 `/tmp` 字面量 **5 行 / 2 文件**（2026-12-15 实测；复跑：`grep -rn '/tmp' --include='*.py' --include='*.md' --include='Makefile' . | grep -v '^./.git' | wc -l`）——落在 `tests/test_repo_hygiene.py` 的探针与 `PRODUCT_PATCHES.md` 的历史记录里，不是产物路径依赖；没有 `/tmp` 的机器上相关用例 Skip，不假装通过。
+6. 代码侧仍有 `/tmp` 字面量 **5 行 / 2 文件**（2026-12-15 实测；复跑：`git grep -c "/tmp" -- ':!README.md' | awk -F: '{s+=$2}END{print s}'` → 5，`git grep -l "/tmp" -- ':!README.md' | wc -l` → 2；不排除 README 时分别读 6 / 3，因为本条说明自身含字面量）——落在 `tests/test_repo_hygiene.py` 的探针与 `PRODUCT_PATCHES.md` 的历史记录里，不是产物路径依赖；没有 `/tmp` 的机器上相关用例 Skip，不假装通过。
 7. 本仓不放可运行代码：想真跑，去 `qing-plugins`。
 
 ## 证据在哪
