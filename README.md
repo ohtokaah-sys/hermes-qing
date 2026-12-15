@@ -58,6 +58,8 @@ git -C <qing-plugins 路径> rev-parse HEAD
 
 对上游 `hermes-agent` 的改动按模块归组，每组只写三件事：改了什么、为什么、怎么验。**条数不手抄**：以 `grep -cE '^## P[0-9]' PRODUCT_PATCHES.md` 为准（当前 32 处，编号有跳号，见 `PRODUCT_PATCHES.md`）。
 
+> 每条的可跑验证命令与当日实测见 [PRODUCT_PATCHES.md 的「定制点怎么验速查表」](PRODUCT_PATCHES.md#定制点怎么验速查表32-条)。
+
 | 模块 | 改了什么 | 为什么 | 怎么验 |
 |---|---|---|---|
 | 上下文预算 | 注入分层 + 按轮检索替代全量注入 | 239KB → 34KB；命中率改造前 97.8%（stable 口径），当前 97.54%（overall 口径），两者口径不同，同口径复测未做 | 注入量探针 + 回放对比 |
