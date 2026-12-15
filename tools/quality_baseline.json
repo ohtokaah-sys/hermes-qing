@@ -1,5 +1,5 @@
 {
-  "_note": "键为仓内相对路径（不写本机绝对路径，避免隐私泄露）。质量工具 compare() 按绝对路径查基线，因此本文件的逐文件条目在 B5 里不参与匹配——B5 靠硬阈值判红绿；逐文件「只降不升」由 tests/test_quality_baseline.py 在 make test 里按相对键真比对。数字全部由本脚本测量产出，禁手改。",
+  "_note": "键为仓内相对路径（不写本机绝对路径，避免隐私泄露）。质量工具 compare() 按绝对路径查基线，因此本文件的逐文件条目在 B5 里不参与匹配——B5 靠硬阈值判红绿；逐文件条目由 tests/test_quality_baseline.py 在 make test 里按相对键**严格相等**比对：指标涨、降、键增删都算漂移，一律红（旧文案写成单向放宽，与实现的比对方式不符，已按现状改写）。数字全部由本脚本测量产出，禁手改。",
   "debt_totals": {
     "files": 3,
     "violations": 0,
@@ -7,7 +7,7 @@
   },
   "files": {
     "tools/check_claims.py": {
-      "file_lines": 132,
+      "file_lines": 174,
       "funcs": {
         "check": {
           "ccn": 2,
@@ -24,15 +24,20 @@
           "length": 6,
           "nesting": 1
         },
-        "cross_repo_status": {
-          "ccn": 1,
-          "length": 3,
-          "nesting": 0
+        "cross_repo_anchors": {
+          "ccn": 8,
+          "length": 21,
+          "nesting": 1
         },
         "entries": {
           "ccn": 1,
           "length": 3,
           "nesting": 0
+        },
+        "load_cross_repo_index": {
+          "ccn": 5,
+          "length": 13,
+          "nesting": 1
         },
         "patch_count": {
           "ccn": 5,
@@ -63,7 +68,7 @@
       "wide_except": 0
     },
     "tools/gen_quality_baseline.py": {
-      "file_lines": 193,
+      "file_lines": 195,
       "funcs": {
         "drift_file": {
           "ccn": 9,
@@ -248,7 +253,7 @@
     },
     "max_file_lines": 600,
     "quality_selfcheck": "quality_selfcheck.py",
-    "recorded_at": "2026-12-14T21:34:24+08:00",
+    "recorded_at": "2026-12-15T10:37:01+08:00",
     "thresholds": "quality_thresholds.json",
     "thresholds_sha256": "bb4aad4603c3abb70d67aef61798c68144a5d672f2dd696eae55de98ba79e335",
     "tool": "tools/gen_quality_baseline.py"

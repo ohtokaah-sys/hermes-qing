@@ -39,8 +39,10 @@ FUNC_KEYS = ("length", "nesting", "ccn")
 SCHEMA = "quality_selfcheck/baseline-relative-v1"
 NOTE = (
     "键为仓内相对路径（不写本机绝对路径，避免隐私泄露）。质量工具 compare() 按绝对路径查基线，"
-    "因此本文件的逐文件条目在 B5 里不参与匹配——B5 靠硬阈值判红绿；逐文件「只降不升」由 "
-    "tests/test_quality_baseline.py 在 make test 里按相对键真比对。数字全部由本脚本测量产出，禁手改。"
+    "因此本文件的逐文件条目在 B5 里不参与匹配——B5 靠硬阈值判红绿；逐文件条目由 "
+    "tests/test_quality_baseline.py 在 make test 里按相对键**严格相等**比对：指标涨、降、"
+    "键增删都算漂移，一律红（旧文案写成单向放宽，与实现的比对方式不符，已按现状改写）。"
+    "数字全部由本脚本测量产出，禁手改。"
 )
 
 

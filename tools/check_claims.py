@@ -6,8 +6,12 @@
   - 条目数：`ls -A | grep -v '^\\.git$'` 的行数（README 里写成「本仓 N 个条目」）
   - 补丁数：`grep -cE '^## P[0-9]' PRODUCT_PATCHES.md`（README 里写成「当前 N 处」）
   - 必存在文件：README 列出的每个路径都要真在
-  - 跨仓锚点：README 指到 qing-plugins 的 packages/... 路径 —— 单仓克隆时无从核对，显式 SKIP
+  - 跨仓锚点：README 指到 packages/<名> 的锚点，逐个对 tools/cross_repo_index.json 的快照核
+    （快照里没这个包 ⇒ 红）；本仓没有该仓快照、或 README 没写「代码在 `<仓>`」⇒ SKIP
+  - **SKIP 不计通过**：skip>0 时本工具 exit 1——未核对既不是通过、也不是已核对；
+    要么补快照、要么删掉那条无从核对的声称
 """
+import json
 import pathlib
 import re
 import subprocess
@@ -93,17 +97,53 @@ def patch_count():
     return f"{claimed} 处，实测一致"
 
 
+INDEX_FILE = "tools/cross_repo_index.json"
+
+
 def required_files():
     need = ["README.md", "PRODUCT_PATCHES.md", "LICENSE", ".gitignore", "Makefile",
-            "tools/check_claims.py", ".github/workflows/ci.yml"]
+            "tools/check_claims.py", INDEX_FILE, ".github/workflows/ci.yml"]
     lost = [n for n in need if not (ROOT / n).exists()]
     assert not lost, f"缺文件：{lost}"
     return f"{len(need)} 个入口文件均在"
 
 
-def cross_repo_status():
-    """README 指向 qing-plugins 的 packages/ 路径：单仓克隆核对不了，显式 SKIP，不计通过。"""
-    return sorted(set(re.findall(r"`(packages/[A-Za-z0-9_.\-/]+)`", readme())))
+def load_cross_repo_index():
+    """读跨仓快照（只登记目标仓 packages/ 目录名）；坏了/缺了就判红，不降级成「无从核对」。"""
+    path = ROOT / INDEX_FILE
+    if not path.is_file():
+        raise AssertionError(f"缺 {INDEX_FILE}：README 的 packages/ 锚点靠它才可判，删掉它 = 锚点无从核对")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise AssertionError(f"{INDEX_FILE} 不是合法 JSON：{e}")
+    repos = data.get("repos")
+    if not isinstance(repos, dict) or not repos:
+        raise AssertionError(f"{INDEX_FILE} 里没有 repos 段——空快照等于没核")
+    return repos
+
+
+def cross_repo_anchors():
+    """README 的 packages/<名> 锚点逐个对快照核；返回 (状态, 明细)。"""
+    text = readme()
+    anchors = sorted(set(re.findall(r"(?<![A-Za-z0-9_.\-/])packages/([A-Za-z0-9_.\-]+)", text)))
+    if not anchors:
+        return "PASS", "README 无 packages/ 跨仓锚点"
+    m = re.search(r"代码在\s*`([A-Za-z0-9_.\-]+)`", text)
+    if not m:
+        return "SKIP", (f"{len(anchors)} 条 packages/ 锚点未核：README 没写「代码在 `<仓>`」，"
+                        f"不知该对哪份快照")
+    repo = m.group(1)
+    entry = load_cross_repo_index().get(repo)
+    if not isinstance(entry, dict):
+        return "SKIP", f"{len(anchors)} 条锚点指向 {repo}，但 {INDEX_FILE} 无该仓快照（未核对）"
+    known = set(entry.get("packages") or [])
+    assert known, f"{INDEX_FILE} 的 {repo} 快照是空的——等于没核"
+    lost = [a for a in anchors if a not in known]
+    ref = str(entry.get("ref") or "?")[:8]
+    assert not lost, (f"README 的 packages/ 锚点在 {repo}@{ref} 快照（{entry.get('captured_at', '?')}，"
+                      f"{len(known)} 个包）里找不到：{lost}")
+    return "PASS", f"{len(anchors)} 条锚点均在 {repo}@{ref} 快照（{len(known)} 个包）里"
 
 
 preflight()
@@ -111,13 +151,12 @@ check("entries-claim", claims_count)
 check("patch-count", patch_count)
 check("required-files", required_files)
 
-# 跨仓锚点：单仓克隆无从核对 → SKIP 行，既不计 pass 也不计 fail（别的仓的 anchors 口径本仓无从核对，不引）
-refs = cross_repo_status()
-if refs:
-    results.append(("cross-repo-anchors", "SKIP",
-                    f"{len(refs)} 条指向 qing-plugins 的 packages/ 路径未核（本仓不持有目标仓）"))
-else:
-    results.append(("cross-repo-anchors", "PASS", "无跨仓 packages/ 锚点"))
+# 跨仓锚点：README 的 packages/<名> 逐个对快照核；无快照可核 → SKIP，而 SKIP 不计通过（见下方 exit）
+try:
+    _st, _detail = cross_repo_anchors()
+except AssertionError as e:
+    _st, _detail = "FAIL", str(e)
+results.append(("cross-repo-anchors", _st, _detail))
 
 passed = sum(1 for _, st, _ in results if st == "PASS")
 failed = sum(1 for _, st, _ in results if st == "FAIL")
@@ -128,5 +167,8 @@ print(f"pass={passed} fail={failed} skip={skipped} of {len(results)} checks")
 if failed:
     sys.exit(1)
 if skipped:
-    print(f"OK 无 FAIL；SKIP {skipped} 项跨仓锚点未核（不计通过，也不等于已核对）")
+    print(f"FAIL SKIP 不计通过：{skipped} 项未核对（要么补 tools/cross_repo_index.json 快照、"
+          f"要么删掉那条无从核对的声称——SKIP 既不是通过也不是已核对）")
+    sys.exit(1)
+print("OK 全部核对通过（无 FAIL、无 SKIP）")
 sys.exit(0)

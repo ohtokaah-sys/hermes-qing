@@ -1,0 +1,22 @@
+{
+  "_note": "跨仓快照：只登记目标仓 packages/ 目录名（不登记代码、不带路径前缀）。README 里每个 `packages/<名>` 锚点必须在这张表里，否则 tools/check_claims.py 判红——本仓无从核对上游是否真有这个包，所以把「抓取当时有哪些包」钉成快照，让锚点从「无法核对」变成「对快照可判」。刷新=照抄上游 packages/ 目录名 + 改 ref/captured_at，并在同一个 commit 里说明来源；这份文件改了 = 判据口径改了，必须进 git diff 见人。",
+  "schema": "cross-repo-index/v1",
+  "repos": {
+    "qing-plugins": {
+      "captured_at": "2026-12-15",
+      "capture_cmd": "git -C <qing-plugins> ls-tree --name-only <ref> packages/",
+      "ref": "6a23fb0ec48a5cab18ee60fc7873d641662b5036",
+      "packages": [
+        "claim-verify-gate",
+        "conclusion-anchor",
+        "cron-create-gate",
+        "destructive-gate",
+        "injection-guard",
+        "intent-drift-guard",
+        "l0-safety-guard",
+        "memory_summary_hook",
+        "system_prompt_stability"
+      ]
+    }
+  }
+}

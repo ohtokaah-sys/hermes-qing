@@ -9,11 +9,12 @@
 # 被测物清单：缺任何一个，后面每一步的判定都不可信（README 的条目声明由 claims 另核）
 CHECKED = tools/quality_selfcheck.py tools/quality_thresholds.json \
 	tools/gen_quality_baseline.py tools/quality_baseline.json \
-	tools/check_claims.py tests/hygiene_lib.py
+	tools/cross_repo_index.json tools/check_claims.py tests/hygiene_lib.py
 
 ci: deps-check tools-check claims baseline-check test
 	@echo "CI PASS：deps-check → tools-check → claims → baseline-check → test"
 
+# SKIP 不计通过：claims 遇到 skip>0（有锚点却无可核快照）自己 exit 1，ci 跟着红
 claims:
 	python3 tools/check_claims.py
 

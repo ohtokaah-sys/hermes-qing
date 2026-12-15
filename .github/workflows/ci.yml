@@ -3,7 +3,8 @@ name: ci
 # 单仓自足：本仓只有声明 + 检查器。门禁与 Makefile 的 ci 目标逐条对应（以 Makefile 为准，这里不复述数量）：
 # deps-check（依赖在场）→ tools-check（被测文件在场）→ claims（README 条目数/补丁数/入口文件 == ls/grep 实测）
 # → baseline-check（结构债基线由命令产出且无漂移）→ test（tests/ 的标准库 unittest）。
-# 指向 qing-plugins 的 packages/ 锚点在本仓无从核对，check_claims.py 会显式 SKIP 并计入 summary（不计 pass）。
+# README 指向 qing-plugins 的 packages/<名> 锚点，逐个对 tools/cross_repo_index.json 的快照核（快照里没有 ⇒ 红）；
+# 无可核快照 ⇒ SKIP，而 SKIP 不计通过：skip>0 时 claims 自己 exit 1，make ci 跟着红（forest 侧同口径靠独立 strict job）。
 on:
   push:
   pull_request:

@@ -17,7 +17,7 @@ English summary at the bottom.
 | `qing-plugins` | 怎么实现、怎么测 | 可运行代码 + 测试 + CI |
 | `hermes-progressive-disclosure` | 上下文工程的具体数字与方法 | 案例式长文 |
 
-本仓八个条目（以 `ls -A | grep -v '^\.git$'` 计，含 `tools/`、`tests/`、`.github/` 三个目录）：本 README、`PRODUCT_PATCHES.md`（定制点流水，按需查阅，不作为入口）、`LICENSE`（MIT）、`.gitignore`、`Makefile`（检查入口 `make ci`，含 `make test`）、`tools/check_claims.py`（声明核对：条目数/补丁数/入口文件）、`tools/gen_quality_baseline.py`（结构债基线生成，数字只由命令产出）、`tools/quality_selfcheck.py` 与 `tools/quality_thresholds.json`（vendored 的质量工具与阈值，来源见 `tools/NOTICE.md`）、`tools/quality_baseline.json`（基线本体，相对路径键）、`tests/`（检查器自身的真跑用例，标准库 unittest；含"不许依赖本机路径"的卫生检查）、`.github/workflows/ci.yml`。这里不放代码——代码在 `qing-plugins`，跑得起来、有 golden 基线。
+本仓八个条目（以 `ls -A | grep -v '^\.git$'` 计，含 `tools/`、`tests/`、`.github/` 三个目录）：本 README、`PRODUCT_PATCHES.md`（定制点流水，按需查阅，不作为入口）、`LICENSE`（MIT）、`.gitignore`、`Makefile`（检查入口 `make ci`，含 `make test`）、`tools/check_claims.py`（声明核对：条目数/补丁数/入口文件）、`tools/gen_quality_baseline.py`（结构债基线生成，数字只由命令产出）、`tools/quality_selfcheck.py` 与 `tools/quality_thresholds.json`（vendored 的质量工具与阈值，来源见 `tools/NOTICE.md`）、`tools/quality_baseline.json`（基线本体，相对路径键）、`tools/cross_repo_index.json`（跨仓快照：README 里的 `packages/…` 锚点靠它对快照核；快照里没有该包 = 判红，本仓没有该仓快照 = 记 SKIP 且 skip>0 即为红，SKIP 不计通过）、`tests/`（检查器自身的真跑用例，标准库 unittest；含"不许依赖本机路径"的卫生检查 + 拼接还原折叠检查）、`.github/workflows/ci.yml`。这里不放代码——代码在 `qing-plugins`，跑得起来、有 golden 基线。
 
 ## 三条设计命题
 
