@@ -131,7 +131,7 @@ class EntryPointTest(unittest.TestCase):
         assert text_counts is not None
         for key in ("pass", "fail", "skip"):
             self.assertEqual(text_counts[key], blob["summary"][key])
-        self.assertTrue(last_line(err_json).startswith(SUMMARY_TAG))
+        self.assertEqual(err_json, "", "迭代11：--json 成功路径 stderr 必须 0 字节（人话全静音）")
 
     def test_json_status_values_are_the_lowercase_three(self) -> None:
         """契约①：--json 里每个 status 都只能是 pass/fail/skip（大写 PASS 一律非法）。"""
@@ -165,15 +165,22 @@ class EntryPointTest(unittest.TestCase):
         self.assertEqual(summary_counts(out), {"pass": 1, "fail": 0, "skip": 4})
 
     def test_unknown_step_name_exits_2(self) -> None:
-        rc, out, _ = run_entry("--only", "no-such-step")
+        rc, out, err = run_entry("--only", "no-such-step")
         self.assertEqual(rc, 2)
-        self.assertIn("未知步名", out)
+        self.assertIn("未知步名", err, "迭代11：错误一律走 stderr，stdout 留空")
+        self.assertEqual(out, "")
 
     def test_list_names_the_five_ci_steps_in_order(self) -> None:
         rc, out, _ = run_entry("--list")
         self.assertEqual(rc, 0)
-        names = [ln.split()[0] for ln in out.splitlines() if ln.strip()]
+        names = [ln for ln in out.splitlines() if ln.strip()]
         self.assertEqual(names, CI_STEPS)
+        for name in names:  # 迭代11：一行一个步名、无装饰（步名即 --only 的参数）
+            self.assertRegex(name, r"^[a-z0-9_-]+$")
+        rc_help, help_out, _ = run_entry("--help")
+        self.assertEqual(rc_help, 0)
+        for token in ("check_claims.py", "gen_quality_baseline.py", "--only " + ",".join(names)):
+            self.assertIn(token, help_out, "步 → 命令 的对照表必须在 --help 里")
 
     def test_help_and_readme_state_the_same_contract(self) -> None:
         """契约写进 --help 与 README 才算数：只写在代码里，用的人照样按老口径理解。"""

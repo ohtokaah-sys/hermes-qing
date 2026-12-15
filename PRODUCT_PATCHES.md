@@ -42,7 +42,7 @@ apply 命令：
 
 对照的树：本机 `~/.hermes/hermes-agent` @ `808490111a3`（v0.23.6-23，含回放过的本地定制）。本文件下方历史条目里记的基线 commit 与本机树不同源，所以「实测」列只代表**本机现状**，不代表条文本身错。
 
-判定：`✅` 末行符合期望；`🔴` 末行不符合（截至 2026-12-15，该定制点在本机树上没有以期望形态存在——待裁定：重新 apply / 记为本机已放弃 / 修订条目口径；本表只记录事实，不改条目口径）；`≥1` 表示末行为数字且不小于 1。实测列为 2026-12-15 一次性快照，生成脚本 `~/hermes-local/yangyang/hermes-qing-verify/gen_matrix.py`（逐行真跑取末行，可原地复跑）。`rc` 是命令真实退出码；`grep -c` 无匹配时退出码为 1、但仍打印 `0`，属正常。
+判定（三态，迭代11）：`✅` 末行符合期望 **且** 该规则在代码侧有实测消费者（grep ≥1）——`✅` 只留给这类条目；`⚠️` 规则/配置文本在场、但代码侧消费者为 0（规则在、执法者不在，不算过）；`🔴` 末行不符合（截至 2026-12-15，该定制点在本机树上没有以期望形态存在——待裁定：重新 apply / 记为本机已放弃 / 修订条目口径；本表只记录事实，不改条目口径）；`≥1` 表示末行为数字且不小于 1。实测列为 2026-12-15 一次性快照，生成脚本 `~/hermes-local/yangyang/hermes-qing-verify/gen_matrix.py`（逐行真跑取末行，可原地复跑）。`rc` 是命令真实退出码；`grep -c` 无匹配时退出码为 1、但仍打印 `0`，属正常。计数对得上（只数矩阵表内，用区间截取避免数到历史条目）：`sed -n '/^| 编号 | 定制点/,/^汇总：/p' PRODUCT_PATCHES.md | grep -c '✅ rc='` = 20、同法数 `⚠️ 规则在` = 2、`🔴 rc=` = 9，合计 31 + 1 条 `TODO-人判` = 32。
 
 | 编号 | 定制点 | 怎么验（一条命令，任意目录可跑） | 期望末行 | 2026-12-15 实测 |
 |---|---|---|---|---|
@@ -55,11 +55,11 @@ apply 命令：
 | P007 | write_file 内容合规预检 | `grep -c 'def _check_content_compliance' ~/.hermes/hermes-agent/tools/file_tools.py` | `≥1` | 🔴 rc=1 · `0` |
 | P008 | session_reset 策略关闭（mode: none） | `grep -c 'mode: none' ~/.hermes/config.yaml` | `1` | 🔴 rc=1 · `0`（本机当前 mode: both） |
 | P009 | gateway 停止超时 3min | `systemctl show hermes-gateway -p TimeoutStopUSec` | `TimeoutStopUSec=3min` | 🔴 rc=0 · `TimeoutStopUSec=1min 30s`（本机当前 1min 30s） |
-| P010 | NAS 路径只跳过该条规则（其余仍拦） | `grep -c 'skip_for_paths' ~/.hermes/write_guard.yaml` | `≥1` | ✅ rc=0 · `2`（只证明规则文本在场；`skip_for_paths` 在本机全树代码侧为 0） |
+| P010 | NAS 路径只跳过该条规则（其余仍拦） | `grep -c 'skip_for_paths' ~/.hermes/write_guard.yaml` | `≥1` | ⚠️ 规则在、执法者不在 —— rc=0 · `2`（yaml 侧规则文本在场；`skip_for_paths` 在本机全树**代码侧**为 0 ⇒ 没有消费者，本条不算 ✅） |
 | P011 | 身份锚（USER）前移到稳定层 | `awk '/USER\.md/{if(!u)u=NR} /SOUL\.md/{if(!s)s=NR} END{print (u&&s&&u<s)?"USER-before-SOUL":"ORDER-BROKEN"}' ~/.hermes/hermes-agent/agent/system_prompt.py` | `USER-before-SOUL` | ✅ rc=0 · `USER-before-SOUL` |
 | P012 | 上下文文件注入上限 100K | `grep -c 'CONTEXT_FILE_MAX_CHARS = 100_000' ~/.hermes/hermes-agent/agent/prompt_builder.py` | `1` | 🔴 rc=1 · `0`（本机当前 20_000，另有 _dynamic 上限机制取代） |
 | P013 | read_extract 不可用时降级 | `grep -c 'except ImportError' ~/.hermes/hermes-agent/tools/file_tools.py` | `≥1` | 🔴 rc=1 · `0`（本机改为函数内 from … import，无 try/except） |
-| P016 | 注入跳过按规则粒度生效 | `grep -c 'skip_for_paths' ~/.hermes/write_guard.yaml` | `≥1` | ✅ rc=0 · `2`（yaml 侧在场；代码侧 `skip_for_paths` 在 l0 插件与 file_tools 均为 0（与 P007 同因）） |
+| P016 | 注入跳过按规则粒度生效 | `grep -c 'skip_for_paths' ~/.hermes/write_guard.yaml` | `≥1` | ⚠️ 规则在、执法者不在 —— rc=0 · `2`（yaml 侧在场；代码侧 `skip_for_paths` 在 l0 插件与 file_tools 全为 0（与 P007 同因）⇒ 规则在、执法者不在，本条不算 ✅） |
 | P017 | 富文本（rich）预检与回调链路 | `grep -c 'is_rich' ~/.hermes/hermes-agent/approval/gate.py` | `≥1` | 🔴 rc=1 · `0`（tools/approval.py 已降为转发壳） |
 | P018 | hermes skills diff 命令 | `grep -c 'skills diff' ~/.hermes/hermes-agent/gateway/slash_commands.py` | `1` | ✅ rc=0 · `1` |
 | P019 | cron tick 不阻塞主循环 | `grep -c 'cron_tick(verbose' ~/.hermes/hermes-agent/gateway/run.py` | `0` | ✅ rc=1 · `0` |
@@ -79,7 +79,7 @@ apply 命令：
 | P056 | 推送前隐私检查 | `test -f ~/.hermes/scripts/pre_push_privacy_check.sh && echo OK` | `OK` | ✅ rc=0 · `OK` |
 | P057 | Rule 18 推送二次授权 | `test -f ~/.hermes/scripts/rule18_push_gate.sh && echo OK` | `OK` | ✅ rc=0 · `OK` |
 
-汇总：32 条全部有「怎么验」——31 条机械可跑 + 1 条 `TODO-人判`；其中 22 条本机实测符合、9 条不符（P006 / P007 / P008 / P009 / P012 / P013 / P017 / P020 / P028）。
+汇总：32 条全部有「怎么验」——31 条机械可跑 + 1 条 `TODO-人判`；其中 20 条 `✅` 本机实测符合、2 条 `⚠️` 规则在执法者不在（P010 / P016）、9 条不符（P006 / P007 / P008 / P009 / P012 / P013 / P017 / P020 / P028）。
 
 ⚠️ 本表实测暴露的一处系统性问题（不属本表修补范围，交主控裁定）：`write_guard` 的内容合规链路在本机树上只剩配置文件，代码侧全树 grep 为 0（`_check_content_compliance` → 0、`skip_for_paths` 代码侧 → 0，规则文本仍在 `~/.hermes/write_guard.yaml`）。是否已被其他机制替代尚未验证。
 

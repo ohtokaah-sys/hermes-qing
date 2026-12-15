@@ -7,8 +7,23 @@
   },
   "files": {
     "tools/check_claims.py": {
-      "file_lines": 174,
+      "file_lines": 240,
       "funcs": {
+        "age_arg": {
+          "ccn": 2,
+          "length": 7,
+          "nesting": 1
+        },
+        "age_line": {
+          "ccn": 7,
+          "length": 17,
+          "nesting": 1
+        },
+        "age_report": {
+          "ccn": 2,
+          "length": 11,
+          "nesting": 1
+        },
         "check": {
           "ccn": 2,
           "length": 6,
@@ -32,6 +47,11 @@
         "entries": {
           "ccn": 1,
           "length": 3,
+          "nesting": 0
+        },
+        "git_out": {
+          "ccn": 2,
+          "length": 4,
           "nesting": 0
         },
         "load_cross_repo_index": {
@@ -59,6 +79,11 @@
           "length": 6,
           "nesting": 0
         },
+        "resolve_clone": {
+          "ccn": 4,
+          "length": 10,
+          "nesting": 2
+        },
         "run_cmd": {
           "ccn": 2,
           "length": 8,
@@ -68,7 +93,7 @@
       "wide_except": 0
     },
     "tools/ci_entry.py": {
-      "file_lines": 296,
+      "file_lines": 309,
       "funcs": {
         "argv_for": {
           "ccn": 1,
@@ -81,8 +106,8 @@
           "nesting": 1
         },
         "emit": {
-          "ccn": 3,
-          "length": 13,
+          "ccn": 4,
+          "length": 19,
           "nesting": 1
         },
         "invalid_statuses": {
@@ -92,7 +117,7 @@
         },
         "main": {
           "ccn": 9,
-          "length": 32,
+          "length": 24,
           "nesting": 2
         },
         "missing_script": {
@@ -102,7 +127,7 @@
         },
         "parse_args": {
           "ccn": 1,
-          "length": 15,
+          "length": 16,
           "nesting": 0
         },
         "plan_steps": {
@@ -131,13 +156,18 @@
           "nesting": 1
         },
         "say": {
-          "ccn": 1,
-          "length": 4,
-          "nesting": 0
+          "ccn": 2,
+          "length": 6,
+          "nesting": 1
         },
         "skipped_step": {
           "ccn": 1,
           "length": 3,
+          "nesting": 0
+        },
+        "steps_table": {
+          "ccn": 1,
+          "length": 8,
           "nesting": 0
         },
         "summarize": {
@@ -349,7 +379,7 @@
     },
     "max_file_lines": 600,
     "quality_selfcheck": "quality_selfcheck.py",
-    "recorded_at": "2026-12-15T15:02:58+08:00",
+    "recorded_at": "2026-12-15T23:59:24+08:00",
     "thresholds": "quality_thresholds.json",
     "thresholds_sha256": "bb4aad4603c3abb70d67aef61798c68144a5d672f2dd696eae55de98ba79e335",
     "tool": "tools/gen_quality_baseline.py"

@@ -12,6 +12,7 @@
     要么补快照、要么删掉那条无从核对的声称
 """
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -98,6 +99,68 @@ def patch_count():
 
 
 INDEX_FILE = "tools/cross_repo_index.json"
+AGE_WARN_COMMITS = 0  # 快照龄告警阈值：ref 落后目标 HEAD **超过** 这么多提交就 WARN。
+                      # 0 = 只要落后（ref ≠ HEAD）就出声。改这个数 = 改口径；
+                      # WARN 不参与 exit code（避免每轮因快照略旧而整条 CI 红），但必须出声。
+
+
+def git_out(args: list) -> str:
+    """跑一条 git 命令，成功返回 strip 后的 stdout，失败返回空串（快照龄不因此判红）。"""
+    p = subprocess.run(["git"] + list(args), capture_output=True, text=True)
+    return (p.stdout or "").strip() if p.returncode == 0 else ""
+
+
+def resolve_clone(repo: str, override):
+    """克隆位置（按优先级）：--target-clone → CROSS_REPO_CLONE_ROOT 里的候选 → ROOT.parent/<repo>。"""
+    if override is not None:
+        return override
+    roots = [ROOT.parent] + [pathlib.Path(p) for p in
+                             os.environ.get("CROSS_REPO_CLONE_ROOT", "").split(":") if p.strip()]
+    for parent in roots:
+        if (parent / repo / ".git").exists():
+            return parent / repo
+    return ROOT.parent / repo
+
+
+def age_line(repo: str, entry: dict, explicit, clone_override) -> str:
+    """单个仓的快照龄一行：ref 与目标 HEAD 一致 → OK；不一致（或算不出落后）→ WARN；无 HEAD → NOTE。"""
+    ref = str(entry.get("ref") or "?")
+    clone = resolve_clone(repo, clone_override)
+    head = explicit or (git_out(["-C", str(clone), "rev-parse", "HEAD"]) if (clone / ".git").exists() else "")
+    if not head:
+        return ("NOTE snapshot-age  " + repo + "@" + ref[:8] + " 未核快照龄（本机无 "
+                + str(clone) + " 克隆；可传 --target-head <sha> --target-clone <path>）")
+    if head.startswith(ref) or ref.startswith(head):
+        return "OK   snapshot-age  " + repo + "@" + ref[:8] + " 与目标 HEAD " + head[:8] + " 一致"
+    raw = git_out(["-C", str(clone), "rev-list", "--count", ref + ".." + head]) if (clone / ".git").exists() else ""
+    behind = int(raw) if raw.isdigit() else None
+    shown = "未知" if behind is None else str(behind) + " 个提交"
+    tag = "WARN" if (behind is None or behind > AGE_WARN_COMMITS) else "OK  "
+    return (tag + " snapshot-age  " + repo + "@" + ref[:8] + " 钉于 " + str(entry.get("captured_at", "?"))
+            + "，落后目标 HEAD " + head[:8] + " " + shown + "（阈值 >" + str(AGE_WARN_COMMITS)
+            + " 只出声、不改 rc；该刷快照了：重跑抓包脚本并另起一次提交）")
+
+
+def age_arg(name: str):
+    """取 `--<name> <value>` 的值（没给返回 None）——check_claims 是脚本，用轻量解析。"""
+    argv = sys.argv[1:]
+    if name not in argv:
+        return None
+    pos = argv.index(name)
+    return argv[pos + 1] if pos + 1 < len(argv) else None
+
+
+def age_report() -> list:
+    """快照龄（C11）：只出声、不进 results、不改 exit code。返回要打印的行（WARN / NOTE / OK）。"""
+    explicit = age_arg("--target-head")
+    clone_override = age_arg("--target-clone")
+    clone_override = pathlib.Path(clone_override) if clone_override else None
+    try:
+        repos = load_cross_repo_index()
+    except AssertionError as e:
+        return ["WARN snapshot-age  快照表读不出：" + str(e) + "（不改 rc）"]
+    return [age_line(repo, entry, explicit, clone_override)
+            for repo, entry in sorted(repos.items()) if isinstance(entry, dict)]
 
 
 def required_files():
@@ -164,6 +227,9 @@ skipped = sum(1 for _, st, _ in results if st == "SKIP")
 for name, st, detail in results:
     print(f"  {st:4} {name:22} {detail}")
 print(f"pass={passed} fail={failed} skip={skipped} of {len(results)} checks")
+# 快照龄（C11）：只出声、不进 results、不改 exit code——ref 落后目标 HEAD 就 WARN
+for _line in age_report():
+    print(_line)
 if failed:
     sys.exit(1)
 if skipped:

@@ -7,15 +7,17 @@
 同一个退出码，不需要额外装包：
 
     python3 tools/ci_entry.py                  # 文本模式：逐条跑，末行 SUMMARY pass=… fail=… skip=… of N checks
-    python3 tools/ci_entry.py --json           # 机读模式：stdout 只有一个 JSON 对象（可直接 json.loads），
-                                               # 同一行摘要走 stderr；2>&1 合并后末行仍是那句话
+    python3 tools/ci_entry.py --json           # 机读模式：stdout 只有一个 JSON 对象（可直接 json.loads）；
+                                               # stderr 只留错误——成功路径 stderr 必须 0 字节
     python3 tools/ci_entry.py --only claims    # 只跑指定步（逗号分隔，仍按 ci 顺序）
-    python3 tools/ci_entry.py --list           # 列出可跑的步名
+    python3 tools/ci_entry.py --list           # 列出可跑的步名：一行一个、无装饰（步名即 --only 的输入）
+    python3 tools/ci_entry.py --help           # 步 → 命令 的对照表在这里（信息不丢，只是不进 --list）
 
 机读契约（三仓统一；改这三条要同步改 pd / hq / qing 的 ci_entry 与各自 README，README 有完整版）：
 
     · `--json` 时 stdout **只有一个** JSON 对象；每个 check 的 `status` 取值**只能**是小写的
-      `"pass"` / `"fail"` / `"skip"`（大写 `"PASS"` 一律算非法值）。
+      `"pass"` / `"fail"` / `"skip"`（大写 `"PASS"` 一律算非法值）。所有记录——子进程步、原生步、
+      `--only` 的 skip 行——都在 `emit()` 过同一道 `VALID_STATUSES` 校验（出口只有一个）。
     · `status` 出现集合外的值 ⇒ 不输出 JSON、stderr 明确报「非法 status」、退出码 2。
     · `--only <names>`：未选中的步记 `skip`（不是删掉），JSON 带 `"partial": true`；退出码仍只由
       `fail` 决定（这种 skip 不导致非 0）。但「检查器自己判不出的 skip」仍判红——SKIP 不计通过是
@@ -74,12 +76,14 @@ STEPS = (
     ("test", ("-m", "unittest", "discover", "-s", "tests", "-v")),
 )
 
-# 文本模式写 stdout；--json 模式下人话改走 stderr（stdout 只留 JSON）
+# 文本模式写 stdout；--json 模式下人话一律不打（None = 静音），stderr 只留给错误
 STREAM = sys.stdout
 
 
 def say(text: str = "") -> None:
-    """往当前人话流写一行并立刻 flush（子进程输出与摘要保持先后可读）。"""
+    """往当前人话流写一行并立刻 flush（--json 时流是 None ⇒ 一个字都不打）。"""
+    if STREAM is None:
+        return
     print(text, file=STREAM)
     STREAM.flush()
 
@@ -186,7 +190,7 @@ def summarize(results: list[dict]) -> dict:
 
 
 def summary_line(summary: dict) -> str:
-    """末行摘要：文本模式走 stdout，--json 模式走 stderr，位置不变（合并输出后仍是末行）。"""
+    """末行摘要：只在文本模式打（--json 时人话全静音，stderr 只留错误）。"""
     return (f"SUMMARY pass={summary['pass']} fail={summary['fail']} "
             f"skip={summary['skip']} of {summary['total']} checks")
 
@@ -221,75 +225,84 @@ def plan_steps(only: str | None) -> list[tuple[str, tuple | None, bool]] | None:
         known = {name for name, _ in STEPS}
         unknown = sorted(wanted - known)
         if unknown:
-            say(f"FAIL 未知步名 {unknown}；可选：{sorted(known)}")
+            print(f"FAIL 未知步名 {unknown}；可选：{sorted(known)}", file=sys.stderr)
             return None
     return [(name, step_args, wanted is None or name in wanted) for name, step_args in STEPS]
 
 
-def emit(results: list[dict], summary: dict, as_json: bool, partial: bool) -> int:
-    """输出层：JSON 只进 stdout，人话摘要进当前人话流；返回进程退出码。"""
+def emit(results: list[dict], as_json: bool) -> int:
+    """输出层唯一出口：所有记录先过同一道 VALID_STATUSES 校验（非法 → 报错 + 非 0），再吐 JSON 或人话。"""
+    bad = invalid_statuses(results)
+    if bad:
+        # 判定层被改坏（例如有人把状态写成大写）就当场出声红，不猜、不归一，也不吐半截 JSON
+        print(f"FAIL 非法 status：{bad}（只允许 {'/'.join(VALID_STATUSES)}）", file=sys.stderr)
+        return 2
+    summary = summarize(results)
+    partial = summary["skip"] > 0
     rc = return_code(results, summary)
-    if partial:
-        say(f"PARTIAL 只跑了 {summary['pass'] + summary['fail']} 步，其余 {summary['skip']} 步记 skip"
-            "（未选中 ≠ 通过，JSON 里 partial=true）")
     if as_json:
         blob = {"checks": results, "summary": summary, "partial": partial, "rc": rc}
         print(json.dumps(blob, ensure_ascii=False))
-        print(summary_line(summary), file=sys.stderr)
         return rc
+    if partial:
+        say(f"PARTIAL 只跑了 {summary['pass'] + summary['fail']} 步，其余 {summary['skip']} 步记 skip"
+            "（未选中 ≠ 通过，JSON 里 partial=true）")
     say(summary_line(summary))
     return rc
+
+
+def steps_table() -> str:
+    """步 → 命令 的对照表：给 --help 用，不进 --list（--list 只留可机读的步名）。"""
+    width = max(len(name) for name, _ in STEPS)
+    rows = [f"  {name:<{width}}  "
+            + ("（原生步：不启子进程）" if step_args is None else " ".join(step_args))
+            for name, step_args in STEPS]
+    return ("步名与命令（--only 直接接步名：--only " + ",".join(name for name, _ in STEPS) + "）：\n"
+            + "\n".join(rows))
 
 
 def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(
         description="本仓检查单入口（与 make ci 同一套五步）",
-        epilog=("机读契约：--json 时 stdout 只有一个 JSON 对象；每个 check 的 status 只能是 "
-                "pass/fail/skip（小写；出现别值 → 不输出 JSON、stderr 报「非法 status」、退出码 2）。"
-                "--only 未选中的步记 skip 并在 JSON 里带 partial=true，其 skip 不参与退出码"
-                "（退出码只由 fail 决定）；但检查器自身判不出的 skip 仍判红。"),
+        epilog=steps_table()
+        + "\n\n机读契约：--json 时 stdout 只有一个 JSON 对象，stderr 只留错误（成功路径 0 字节）；"
+          "每个 check 的 status 只能是 pass/fail/skip（小写；出现别值 → 不输出 JSON、"
+          "stderr 报「非法 status」、退出码 2）。--only 未选中的步记 skip 并在 JSON 里带 partial=true，"
+          "其 skip 不参与退出码（退出码只由 fail 决定）；但检查器自身判不出的 skip 仍判红。",
         formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--json", action="store_true",
-                    help="机读输出：stdout 只有一个 JSON 对象，摘要行改走 stderr")
+                    help="机读输出：stdout 只有一个 JSON 对象，stderr 只留错误（成功路径 0 字节）")
     ap.add_argument("--only", default=None,
                     help="只跑指定的步（逗号分隔，仍按 ci 顺序）；未选中的步记 skip 并带 partial=true，"
                          "这种 skip 不导致非 0——退出码只由 fail 决定")
-    ap.add_argument("--list", action="store_true", help="只列出步名")
+    ap.add_argument("--list", action="store_true", help="只列出步名：一行一个，无装饰")
     return ap.parse_args()
 
 
 def main() -> int:
     global STREAM
     args = parse_args()
+    if args.json:
+        STREAM = None  # 机读模式：人话一个字都不打；stderr 只留给错误
     if args.list:
-        for name, step_args in STEPS:
-            tail = "（原生步：不启子进程）" if step_args is None else " ".join(step_args)
-            say(f"{name:16} {tail}")
+        for name, _ in STEPS:  # 一行一个步名，无装饰（机器可读，直接喂 --only）
+            print(name)
         return 0
     plan = plan_steps(args.only)
     if plan is None:
         return 2
     if not (ROOT / "tools").is_dir():
-        say(f"FAIL 仓根不像仓根：{ROOT} 下没有 tools/")
+        print(f"FAIL 仓根不像仓根：{ROOT} 下没有 tools/", file=sys.stderr)
         return 2
-    if args.json:
-        STREAM = sys.stderr
-    else:
+    if not args.json:
         say(f"ROOT {ROOT} | python {sys.version.split()[0]}")
     results: list[dict] = []
-    partial = False
     for name, step_args, selected in plan:
         if selected:
             results.append(run_step(name, step_args))
         else:
-            partial = True
             results.append(skipped_step(name))
-    bad = invalid_statuses(results)
-    if bad:
-        # 出口校验：判定层被改坏（例如有人把状态写成大写）就当场出声红，不猜、不归一
-        print(f"非法 status：{bad}（只允许 {'/'.join(VALID_STATUSES)}）", file=sys.stderr)
-        return 2
-    return emit(results, summarize(results), args.json, partial)
+    return emit(results, args.json)
 
 
 if __name__ == "__main__":

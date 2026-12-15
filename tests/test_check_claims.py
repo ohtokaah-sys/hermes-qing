@@ -66,10 +66,10 @@ def make_repo(root: Path, readme: str = README_OK, patches: str = PATCHES_OK,
     return root
 
 
-def run_tool(root: Path, env_patch=None) -> subprocess.CompletedProcess:
+def run_tool(root: Path, env_patch=None, args=()) -> subprocess.CompletedProcess:
     env = dict(os.environ)
     env.update(env_patch or {})
-    return subprocess.run([sys.executable, str(root / "tools" / "check_claims.py")],
+    return subprocess.run([sys.executable, str(root / "tools" / "check_claims.py"), *args],
                           capture_output=True, text=True, env=env, timeout=60)
 
 
@@ -163,6 +163,20 @@ class CheckClaimsTest(unittest.TestCase):
         p = run_tool(make_repo(self.tmp / "repo", readme=bad))
         self.assertEqual(p.returncode, 1, p.stderr)
         self.assertIn("SKIP 不计通过", p.stdout)
+
+    def test_snapshot_age_warns_without_changing_rc(self):
+        """快照龄（C11）：ref ≠ 目标 HEAD 时 WARN 出声，但 rc 仍 0——提醒不判红。"""
+        p = run_tool(make_repo(self.tmp / "repo"), args=("--target-head", "1" * 40))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("WARN snapshot-age", p.stdout)
+        self.assertIn("pass=4", p.stdout)
+
+    def test_snapshot_age_quiet_when_ref_matches(self):
+        """ref 与目标 HEAD 一致时不 WARN（否则每轮都误吵）。"""
+        p = run_tool(make_repo(self.tmp / "repo"), args=("--target-head", "0" * 40))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn("WARN snapshot-age", p.stdout)
+        self.assertIn("OK   snapshot-age", p.stdout)
 
 
 if __name__ == "__main__":
