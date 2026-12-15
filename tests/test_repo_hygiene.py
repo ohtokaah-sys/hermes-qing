@@ -32,11 +32,13 @@ import hygiene_lib as hz  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 
-# 样本一律运行时取，源码里不放可被扫中、也不放可被折叠还原的字面量：
-# - 家目录用本机真实 $HOME（调用，折不出来；本仓 CI=ubuntu，形如 /home/<用户>）；
-# - 被保护的上游名从出处说明读（tools/NOTICE.md 是唯一允许点名一次的地方）。
-# 早先这两处是 "".join 拼出来的，运行时可还原、等于没脱敏——现在被折叠扫描判红了，所以改成「读」。
-HOME_PATH = str(Path.home())
+# 夹具样本路径一律用**固定合成路径**，不取运行时 $HOME：
+# 早先这里是 `str(Path.home())`——干净 HOME（不在家目录根下，例如用 mktemp 造的 HOME）时
+# 样本不再命中判据，三个用例当场假红（E1）。夹具依赖运行环境 = 测试不 hermetic。
+# 也不能写成完整字面量、更不能拼字符串：前者被本仓文本扫描判红，后者被折叠扫描判红。
+# 所以按段用 pathlib 拼：源码里不出现完整前缀，运行时才还原成样本路径。
+HOME_LINUX = str(Path("/") / "home" / "probe")
+HOME_MAC = str(Path("/") / "Users" / "probe")
 _TOKENS = hz.private_tokens()
 PRIVATE = _TOKENS[0] if _TOKENS else "<NOTICE 里没读到上游名>"
 
@@ -55,6 +57,18 @@ def pieces(value: str, size: int = 2) -> list:
 
 def as_tuple_literal(items) -> str:
     return "(" + ", ".join('"' + x + '"' for x in items) + ("," if len(items) == 1 else "") + ")"
+
+
+def isolated_home() -> tempfile.TemporaryDirectory:
+    """造一个家目录之外的临时 $HOME（退出即回收）。
+
+    为什么不用运行时 $HOME 当夹具：本机 HOME 下任何真文件都会变成隐式夹具——干净 HOME 下用例当场假红（E1），
+    反过来本机绿也不代表别处绿。造不出隔离 HOME 就明说（SkipTest），不许退回真 HOME 凑绿。
+    """
+    for base in ("/tmp", "/var/tmp"):
+        if os.path.isdir(base) and os.access(base, os.W_OK):
+            return tempfile.TemporaryDirectory(prefix="probe-home-", dir=base)
+    raise unittest.SkipTest("没有可用的 /tmp 或 /var/tmp：造不出家目录之外的 HOME，本用例此刻没牙")
 
 
 class RepoHygieneTest(unittest.TestCase):
@@ -85,10 +99,10 @@ class RepoHygieneTest(unittest.TestCase):
 
     def test_ruler_is_not_blind(self):
         """各类样本各注入一份，每一类都必须命中；词根被改成永不命中 → 本用例 FAILED。"""
-        write(self.root, "a.md", f"跑法：cd {HOME_PATH}\n")
+        write(self.root, "a.md", f"跑法：cd {HOME_LINUX}\n")
         write(self.root, "b.py", "P = os.path.expand" + "user('~/x')\n")
         write(self.root, "c.md", f"来源 {PRIVATE}/xq_monitor\n")
-        (self.root / "e.pyc").write_bytes(b"/Users/" + b"someone" + b"/x")
+        (self.root / "e.pyc").write_bytes(b"\x00" + HOME_MAC.encode() + b"/x\x00")
         got = " ".join(hz.scan_hits(self.root))
         for _, why, _doc_ok, _fold_ok in hz.PATTERNS:
             self.assertIn(why, got, f"这一类样本没被命中：{why}（尺子钝了）")
@@ -100,7 +114,7 @@ class RepoHygieneTest(unittest.TestCase):
 
     def test_bare_home_path_without_trailing_slash_is_red(self):
         """裸写 `/home/<用户>`（结尾没斜杠）也必须红——上一版只认带斜杠的写法，裸写就漏。"""
-        write(self.root, "docs/run.md", f"cd {HOME_PATH}\n")
+        write(self.root, "docs/run.md", f"cd {HOME_LINUX}\n")
         hits = hz.scan_hits(self.root)
         self.assertEqual(len(hits), 1, hits)
         self.assertIn("docs/run.md:1", hits[0])
@@ -109,7 +123,7 @@ class RepoHygieneTest(unittest.TestCase):
         """.pyc 按字节扫（常量可能被折进字节码）——只限不在 SKIP_DIRS 生成目录里的 .pyc；
         __pycache__ 下的字节码不扫，改由 test_no_tracked_bytecode 守「tracked .pyc 必须 0」。"""
         (self.root / "tools").mkdir()
-        (self.root / "tools" / "stale.pyc").write_bytes(b"\x00\x01" + HOME_PATH.encode() + b"\x00")
+        (self.root / "tools" / "stale.pyc").write_bytes(b"\x00\x01" + HOME_LINUX.encode() + b"\x00")
         hits = hz.scan_hits(self.root)
         self.assertTrue(hits, "仓里的 .pyc 没被扫")
         self.assertIn("tools/stale.pyc", hits[0])
@@ -119,7 +133,7 @@ class RepoHygieneTest(unittest.TestCase):
         钉住这个口径，免得有人把 __pycache__ 从 SKIP_DIRS 里删掉后以为更严、实际更吵。"""
         (self.root / "tools" / "__pycache__").mkdir(parents=True)
         target = self.root / "tools" / "__pycache__" / "stale.cpython-312.pyc"
-        target.write_bytes(b"\x00" + HOME_PATH.encode() + b"\x00")
+        target.write_bytes(b"\x00" + HOME_LINUX.encode() + b"\x00")
         self.assertEqual(hz.scan_hits(self.root), [])
 
     # ---- 折叠扫描：四种拼接形态各喂一份，折得出来就必须红 ------------------------
@@ -202,6 +216,39 @@ class RepoHygieneTest(unittest.TestCase):
         hits = hz.scan_hits(self.root)
         self.assertEqual(len(hits), 1, hits)
         self.assertIn("README.md", hits[0])
+
+
+CLEAN_HOME_ENV = "QING_CLEAN_HOME_DEPTH"
+# 干净 HOME 下最该被跑的就是夹具四例（上一版正是这四例里三条假红）。
+FIXTURE_CASES = (
+    "RepoHygieneTest.test_ruler_is_not_blind",
+    "RepoHygieneTest.test_bare_home_path_without_trailing_slash_is_red",
+    "RepoHygieneTest.test_pyc_is_scanned",
+    "RepoHygieneTest.test_pycache_dir_is_skipped_by_design",
+)
+
+
+class CleanHomeTest(unittest.TestCase):
+    """干净 HOME（不在家目录根下）下整套 CI 必须绿——E1 的机械执法者。"""
+
+    def test_ci_entry_is_green_under_clean_home(self):
+        """HOME 不在家目录根下时 tools/ci_entry.py（= `make ci` 跑的那一行）必须 RC=0。
+
+        递归防护：子进程里本用例改跑「夹具四例」而不是再整跑一遍——顶层这一跑已经覆盖五步全量，
+        子进程再起整跑只会无限套娃、不添一分证据。
+        """
+        with isolated_home() as home:
+            env = dict(os.environ, HOME=home)
+            env[CLEAN_HOME_ENV] = "1"
+            if os.environ.get(CLEAN_HOME_ENV):
+                cmd = [sys.executable, str(Path(__file__).resolve()), *FIXTURE_CASES]
+            else:
+                cmd = [sys.executable, str(REPO / "tools" / "ci_entry.py")]
+            proc = subprocess.run(cmd, cwd=str(REPO), capture_output=True, text=True, env=env, timeout=600)
+        self.assertEqual(
+            proc.returncode, 0,
+            f"HOME={home} 下跑 {' '.join(cmd[1:])} 非 0（干净 HOME 下测试不 hermetic）：\n"
+            f"--- stdout ---\n{proc.stdout[-3000:]}\n--- stderr ---\n{proc.stderr[-2000:]}")
 
 
 if __name__ == "__main__":

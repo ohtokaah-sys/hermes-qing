@@ -12,14 +12,22 @@
     python3 tools/ci_entry.py --only claims    # 只跑指定步（逗号分隔，仍按 ci 顺序）
     python3 tools/ci_entry.py --list           # 列出可跑的步名
 
+机读契约（三仓统一；改这三条要同步改 pd / hq / qing 的 ci_entry 与各自 README，README 有完整版）：
+
+    · `--json` 时 stdout **只有一个** JSON 对象；每个 check 的 `status` 取值**只能**是小写的
+      `"pass"` / `"fail"` / `"skip"`（大写 `"PASS"` 一律算非法值）。
+    · `status` 出现集合外的值 ⇒ 不输出 JSON、stderr 明确报「非法 status」、退出码 2。
+    · `--only <names>`：未选中的步记 `skip`（不是删掉），JSON 带 `"partial": true`；退出码仍只由
+      `fail` 决定（这种 skip 不导致非 0）。但「检查器自己判不出的 skip」仍判红——SKIP 不计通过是
+      本仓红线，`--only` 只豁免「用户显式缩小范围」这一种。
+
 顺序即判据，与 Makefile 的 `ci` 逐条对应：先查依赖在场、被测文件在场，再做任何判定——
 被测物缺失时先报「缺工具」，不让后面的检查替它出一句误导的红。
+依赖口径：链内要 **python3 + git**；`make` 只是启动器，不再是依赖（这正是本入口存在的理由）。
+子进程一律用 `sys.executable`、路径一律 `pathlib`、临时文件一个不建。
 
-依赖口径（本入口带来的唯一变化）：链内检查要 **python3 + git**；`make` 只是启动器，
-不再是依赖（这正是本入口存在的理由——Windows 上没有 make 也能跑出同一套判定）。
-每一子进程用 `sys.executable`（不写死 `python3`）、路径一律 `pathlib`、临时文件一个不建。
-
-退出码：0=全绿；1=有红或有 SKIP（SKIP 既不是通过也不是已核对）；2=入口自身前置失败。
+退出码：0=全绿（含 `--only` 未选中项）；1=有红，或有「不是 --only 造成」的 skip（未判定既不是通过、
+也不是已核对）；2=入口自身前置失败（未知步名 / 非法 status / 仓根不像仓根）。
 """
 from __future__ import annotations
 
@@ -34,6 +42,13 @@ ROOT = Path(__file__).resolve().parents[1]
 PY = sys.executable
 TIMEOUT_S = 900
 DETAIL_MAX = 300
+
+# 机读契约的三个合法 status：只能小写。字面写死，不由三个常量拼出来——
+# 否则把某个常量改坏时，合法集合跟着一起变宽，出口校验形同虚设（变异用例①就是钉这一点）。
+VALID_STATUSES = ("pass", "fail", "skip")
+STATUS_PASS, STATUS_FAIL, STATUS_SKIP = VALID_STATUSES
+# `--only` 未选中项的 detail 前缀：用它把「用户缩小了范围」和「检查器判不出」分开
+UNSELECTED = "未选中"
 
 # 被测物清单：缺任何一个，后面每一步的判定都不可信（README 的条目声明由 claims 另核）
 CHECKED = (
@@ -94,18 +109,18 @@ def tail_lines(text: str, keep: int = 2) -> str:
 
 
 def run_cmd(argv: list[str]) -> tuple[str, str]:
-    """跑一条子进程命令：现场回显 → 返回 (PASS/FAIL, detail 摘要)。"""
+    """跑一条子进程命令：现场回显 → 返回 (pass/fail, detail 摘要)。"""
     try:
         proc = subprocess.run(argv, cwd=str(ROOT), capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=TIMEOUT_S)
     except subprocess.TimeoutExpired:
-        return "FAIL", f"超时（>{TIMEOUT_S}s）"
+        return STATUS_FAIL, f"超时（>{TIMEOUT_S}s）"
     except OSError as exc:
-        return "FAIL", f"无法启动：{exc}"
+        return STATUS_FAIL, f"无法启动：{exc}"
     for blob in (proc.stdout, proc.stderr):
         if blob:
             say(blob.rstrip("\n"))
-    status = "PASS" if proc.returncode == 0 else "FAIL"
+    status = STATUS_PASS if proc.returncode == 0 else STATUS_FAIL
     detail = tail_lines(proc.stdout + "\n" + proc.stderr) or f"rc={proc.returncode}"
     return status, f"rc={proc.returncode} {detail}".strip()
 
@@ -118,8 +133,8 @@ def deps_check() -> tuple[str, str]:
     say(f"DEPS | python {python_v} | git {git_bin or '缺'} | "
         f"make {make_bin or '未安装（本入口不依赖 make）'} | 本仓不用 PyYAML")
     if not git_bin:
-        return "FAIL", "FAIL 缺依赖：git（链内 test/hygiene 要用 git）"
-    return "PASS", f"python {python_v} | git 在场"
+        return STATUS_FAIL, "FAIL 缺依赖：git（链内 test/hygiene 要用 git）"
+    return STATUS_PASS, f"python {python_v} | git 在场"
 
 
 def tools_check() -> tuple[str, str]:
@@ -127,9 +142,9 @@ def tools_check() -> tuple[str, str]:
     absent = [rel for rel in CHECKED if not (ROOT / rel).is_file()]
     if absent:
         say(f"FAIL 缺被测文件：{' '.join(absent)}（先补齐再谈判定）")
-        return "FAIL", f"缺被测文件 {' '.join(absent)}"
+        return STATUS_FAIL, f"缺被测文件 {' '.join(absent)}"
     say(f"TOOLS ok | 被测文件 {len(CHECKED)} 个在场")
-    return "PASS", f"被测文件 {len(CHECKED)} 个在场"
+    return STATUS_PASS, f"被测文件 {len(CHECKED)} 个在场"
 
 
 def run_native(name: str) -> tuple[str, str]:
@@ -138,11 +153,11 @@ def run_native(name: str) -> tuple[str, str]:
         return deps_check()
     if name == "tools-check":
         return tools_check()
-    return "FAIL", f"未登记的原生步：{name}"
+    return STATUS_FAIL, f"未登记的原生步：{name}"
 
 
 def run_step(name: str, step_args: tuple | None) -> dict:
-    """跑一步：回显标题 → （子进程步先查脚本在不在）→ 一条 PASS/FAIL 结论行。"""
+    """跑一步：回显标题 → （子进程步先查脚本在不在）→ 一条 pass/fail 结论行。"""
     say(f"== {name} ==")
     if step_args is None:
         status, detail = run_native(name)
@@ -150,18 +165,24 @@ def run_step(name: str, step_args: tuple | None) -> dict:
         return {"name": name, "status": status, "detail": detail}
     absent = missing_script(step_args)
     if absent is not None:
-        say(f"{name}: FAIL 缺仓内脚本 {absent}")
-        return {"name": name, "status": "FAIL", "detail": f"缺仓内脚本 {absent}"}
+        say(f"{name}: {STATUS_FAIL} 缺仓内脚本 {absent}")
+        return {"name": name, "status": STATUS_FAIL, "detail": f"缺仓内脚本 {absent}"}
     status, detail = run_cmd(argv_for(step_args))
     say(f"{name}: {status}")
     return {"name": name, "status": status, "detail": detail}
 
 
+def skipped_step(name: str) -> dict:
+    """`--only` 未选中的步：记 skip 并写明原因（未选中 ≠ 通过，更 ≠ 已核对）。"""
+    return {"name": name, "status": STATUS_SKIP, "detail": f"{UNSELECTED}（--only 未选）"}
+
+
 def summarize(results: list[dict]) -> dict:
-    """统计四个计数。skip 单列：未判定既不算通过，也不该混进 fail。"""
-    counted = {key: [row["status"] for row in results].count(key) for key in ("PASS", "FAIL", "SKIP")}
-    return {"pass": counted["PASS"], "fail": counted["FAIL"],
-            "skip": counted["SKIP"], "total": len(results)}
+    """统计四个计数。键名固定小写 pass/fail/skip，与 status 取值一一对应。"""
+    counted = {"pass": 0, "fail": 0, "skip": 0}
+    for row in results:
+        counted[row["status"]] += 1
+    return {**counted, "total": len(results)}
 
 
 def summary_line(summary: dict) -> str:
@@ -170,29 +191,49 @@ def summary_line(summary: dict) -> str:
             f"skip={summary['skip']} of {summary['total']} checks")
 
 
-def return_code(summary: dict) -> int:
-    """有红 → 1；有 SKIP → 1（未核对不算通过）；全绿 → 0。"""
-    return 1 if (summary["fail"] or summary["skip"]) else 0
+def invalid_statuses(results: list[dict]) -> str:
+    """契约校验：status 只能是三个小写值；别的一律非法，返回人类可读清单（用于报错）。"""
+    bad = [f"{row.get('name', '?')}={row.get('status')!r}"
+           for row in results if row.get("status") not in VALID_STATUSES]
+    return ", ".join(bad)
 
 
-def select_steps(only: str | None) -> list[tuple] | None:
-    """按 --only 过滤（保持 STEPS 顺序）；步名不认识返回 None，让 main 报 2。"""
-    if not only:
-        return list(STEPS)
-    wanted = [part.strip() for part in only.split(",") if part.strip()]
-    known = {name for name, _ in STEPS}
-    unknown = [name for name in wanted if name not in known]
-    if unknown:
-        say(f"FAIL 未知步名 {unknown}；可选：{sorted(known)}")
-        return None
-    return [step for step in STEPS if step[0] in wanted]
+def return_code(results: list[dict], summary: dict) -> int:
+    """退出码只由 fail 决定，外加一条收紧：**不是** --only 造成的 skip 也算红（未判定 ≠ 通过）。
+
+    `--only` 未选中项记 skip 但不判红——那是用户显式缩小范围，JSON 里已用 partial=true 写明。
+    """
+    if summary["fail"]:
+        return 1
+    unselected = sum(1 for row in results
+                     if row["status"] == STATUS_SKIP and str(row.get("detail", "")).startswith(UNSELECTED))
+    return 1 if summary["skip"] - unselected > 0 else 0
 
 
-def emit(results: list[dict], summary: dict, as_json: bool) -> int:
+def plan_steps(only: str | None) -> list[tuple[str, tuple | None, bool]] | None:
+    """按 --only 排期（保持 STEPS 顺序）：未选中的步**不删**，标记 selected=False 让它们记 skip。
+
+    步名不认识返回 None，让 main 报 2。
+    """
+    wanted = None
+    if only:
+        wanted = {part.strip() for part in only.split(",") if part.strip()}
+        known = {name for name, _ in STEPS}
+        unknown = sorted(wanted - known)
+        if unknown:
+            say(f"FAIL 未知步名 {unknown}；可选：{sorted(known)}")
+            return None
+    return [(name, step_args, wanted is None or name in wanted) for name, step_args in STEPS]
+
+
+def emit(results: list[dict], summary: dict, as_json: bool, partial: bool) -> int:
     """输出层：JSON 只进 stdout，人话摘要进当前人话流；返回进程退出码。"""
-    rc = return_code(summary)
+    rc = return_code(results, summary)
+    if partial:
+        say(f"PARTIAL 只跑了 {summary['pass'] + summary['fail']} 步，其余 {summary['skip']} 步记 skip"
+            "（未选中 ≠ 通过，JSON 里 partial=true）")
     if as_json:
-        blob = {"checks": results, "summary": summary, "rc": rc}
+        blob = {"checks": results, "summary": summary, "partial": partial, "rc": rc}
         print(json.dumps(blob, ensure_ascii=False))
         print(summary_line(summary), file=sys.stderr)
         return rc
@@ -201,10 +242,18 @@ def emit(results: list[dict], summary: dict, as_json: bool) -> int:
 
 
 def parse_args() -> argparse.Namespace:
-    ap = argparse.ArgumentParser(description="本仓检查单入口（与 make ci 同一套五步）")
+    ap = argparse.ArgumentParser(
+        description="本仓检查单入口（与 make ci 同一套五步）",
+        epilog=("机读契约：--json 时 stdout 只有一个 JSON 对象；每个 check 的 status 只能是 "
+                "pass/fail/skip（小写；出现别值 → 不输出 JSON、stderr 报「非法 status」、退出码 2）。"
+                "--only 未选中的步记 skip 并在 JSON 里带 partial=true，其 skip 不参与退出码"
+                "（退出码只由 fail 决定）；但检查器自身判不出的 skip 仍判红。"),
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--json", action="store_true",
                     help="机读输出：stdout 只有一个 JSON 对象，摘要行改走 stderr")
-    ap.add_argument("--only", default=None, help="只跑指定的步（逗号分隔）")
+    ap.add_argument("--only", default=None,
+                    help="只跑指定的步（逗号分隔，仍按 ci 顺序）；未选中的步记 skip 并带 partial=true，"
+                         "这种 skip 不导致非 0——退出码只由 fail 决定")
     ap.add_argument("--list", action="store_true", help="只列出步名")
     return ap.parse_args()
 
@@ -217,8 +266,8 @@ def main() -> int:
             tail = "（原生步：不启子进程）" if step_args is None else " ".join(step_args)
             say(f"{name:16} {tail}")
         return 0
-    steps = select_steps(args.only)
-    if steps is None:
+    plan = plan_steps(args.only)
+    if plan is None:
         return 2
     if not (ROOT / "tools").is_dir():
         say(f"FAIL 仓根不像仓根：{ROOT} 下没有 tools/")
@@ -227,8 +276,20 @@ def main() -> int:
         STREAM = sys.stderr
     else:
         say(f"ROOT {ROOT} | python {sys.version.split()[0]}")
-    results = [run_step(name, step_args) for name, step_args in steps]
-    return emit(results, summarize(results), args.json)
+    results: list[dict] = []
+    partial = False
+    for name, step_args, selected in plan:
+        if selected:
+            results.append(run_step(name, step_args))
+        else:
+            partial = True
+            results.append(skipped_step(name))
+    bad = invalid_statuses(results)
+    if bad:
+        # 出口校验：判定层被改坏（例如有人把状态写成大写）就当场出声红，不猜、不归一
+        print(f"非法 status：{bad}（只允许 {'/'.join(VALID_STATUSES)}）", file=sys.stderr)
+        return 2
+    return emit(results, summarize(results), args.json, partial)
 
 
 if __name__ == "__main__":

@@ -21,6 +21,27 @@ English summary at the bottom.
 
 **Windows / PowerShell 等价命令**（没有 `make` 也能跑同一套判定）：`python tools/ci_entry.py` 就是 `make ci` 跑的那一行（末行 `SUMMARY pass=… fail=… skip=… of N checks`）；机读用 `python tools/ci_entry.py --json`，stdout 是单个 JSON 对象可直接 `ConvertFrom-Json`，摘要行走 stderr。
 
+**机读契约（三仓统一；本仓与同源 `qing-plugins` 的 `tools/ci_entry.py` 已同口径）**：
+
+- `--json` 时 stdout **只有一个** JSON 对象；每个 check 的 `status` 只有小写 `pass` / `fail` / `skip` 三个取值，出现集合外的值（包括大写 `PASS`）⇒ 不输出 JSON、stderr 明确报「非法 status」、退出码 2。校验在出口做：不猜、不归一，判定层被改坏就当场出声红。
+- `--only <names>`：未选中的步**不删**，记 `skip`，JSON 带 `"partial": true`；**退出码只由 `fail` 决定**——这种 skip 不导致非 0。但「检查器自己判不出的 skip」仍判红：`--only` 只豁免「用户显式缩小范围」这一种，SKIP 不计通过是本仓红线。
+- 这三条各配一条**变异用例**（把 `pass` 改写成 `PASS`、把未选中项的 `skip` 改写成 `pass`、让 `skip` 计入退出码）——三条都必须在 `tests/test_ci_entry.py` 里红；改了不红，等于这条契约没有执法者。
+
+## 跨仓快照：快照核 ≠ 实时核
+
+`tools/cross_repo_index.json` 是一张**快照**：`ref` 钉住 `qing-plugins` 的某一个提交，`packages` 是从那个提交现抓的目录名。`tools/check_claims.py` 拿 README 里的 `packages/…` 锚点去比这张快照——**它只能证明「快照那个提交里有这个包」，不能证明目标仓现在还有。**
+
+- 单独 clone 本仓（本机没有 `qing-plugins`、也没有网）时，检查器照样对快照判 PASS。所以 **PASS 的含义是「与快照一致」，不是「与目标仓 HEAD 一致」**。
+- **何时必须刷新**：目标仓 HEAD 一变就刷。判据是下面两条命令的回显——两个 SHA 不一致即为过期快照；过期快照上的 PASS 属于「看起来正常」，按缺陷处理，不是可接受的现状：
+
+```bash
+python3 -c "import json;print(json.load(open('tools/cross_repo_index.json'))['repos']['qing-plugins']['ref'])"
+git -C <qing-plugins 路径> rev-parse HEAD
+```
+
+- 刷新方法（现抓，不手抄）：`git -C <qing-plugins 路径> ls-tree --name-only "$(git -C <qing-plugins 路径> rev-parse HEAD)" packages/`，把结果逐条填进 `packages`，同时改掉 `ref`、`captured_at`。快照文件里的 `refresh_when` / `refresh_cmd` 两个字段是同一句话的机器可读版，改的时候一并改。
+
+
 ## 三条设计命题
 
 个人 Agent 出问题，九成不是模型不够强，是「没有执法者」：规则写在提示词里，违规时没人拦。
