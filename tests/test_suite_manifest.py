@@ -11,6 +11,7 @@ from pathlib import Path
 
 EXPECTED = frozenset({
     "test_check_claims",
+    "test_ci_entry",
     "test_gen_quality_baseline",
     "test_quality_baseline",
     "test_repo_hygiene",

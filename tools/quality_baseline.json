@@ -1,7 +1,7 @@
 {
   "_note": "键为仓内相对路径（不写本机绝对路径，避免隐私泄露）。质量工具 compare() 按绝对路径查基线，因此本文件的逐文件条目在 B5 里不参与匹配——B5 靠硬阈值判红绿；逐文件条目由 tests/test_quality_baseline.py 在 make test 里按相对键**严格相等**比对：指标涨、降、键增删都算漂移，一律红（旧文案写成单向放宽，与实现的比对方式不符，已按现状改写）。数字全部由本脚本测量产出，禁手改。",
   "debt_totals": {
-    "files": 3,
+    "files": 4,
     "violations": 0,
     "wide_except_handlers": 0
   },
@@ -60,6 +60,92 @@
           "nesting": 0
         },
         "run_cmd": {
+          "ccn": 2,
+          "length": 8,
+          "nesting": 1
+        }
+      },
+      "wide_except": 0
+    },
+    "tools/ci_entry.py": {
+      "file_lines": 235,
+      "funcs": {
+        "argv_for": {
+          "ccn": 1,
+          "length": 3,
+          "nesting": 0
+        },
+        "deps_check": {
+          "ccn": 4,
+          "length": 10,
+          "nesting": 1
+        },
+        "emit": {
+          "ccn": 2,
+          "length": 10,
+          "nesting": 1
+        },
+        "main": {
+          "ccn": 6,
+          "length": 20,
+          "nesting": 2
+        },
+        "missing_script": {
+          "ccn": 3,
+          "length": 11,
+          "nesting": 1
+        },
+        "parse_args": {
+          "ccn": 1,
+          "length": 7,
+          "nesting": 0
+        },
+        "return_code": {
+          "ccn": 2,
+          "length": 3,
+          "nesting": 0
+        },
+        "run_cmd": {
+          "ccn": 6,
+          "length": 15,
+          "nesting": 2
+        },
+        "run_native": {
+          "ccn": 3,
+          "length": 7,
+          "nesting": 1
+        },
+        "run_step": {
+          "ccn": 3,
+          "length": 14,
+          "nesting": 1
+        },
+        "say": {
+          "ccn": 1,
+          "length": 4,
+          "nesting": 0
+        },
+        "select_steps": {
+          "ccn": 3,
+          "length": 11,
+          "nesting": 1
+        },
+        "summarize": {
+          "ccn": 1,
+          "length": 5,
+          "nesting": 0
+        },
+        "summary_line": {
+          "ccn": 1,
+          "length": 4,
+          "nesting": 0
+        },
+        "tail_lines": {
+          "ccn": 2,
+          "length": 4,
+          "nesting": 0
+        },
+        "tools_check": {
           "ccn": 2,
           "length": 8,
           "nesting": 1
@@ -253,7 +339,7 @@
     },
     "max_file_lines": 600,
     "quality_selfcheck": "quality_selfcheck.py",
-    "recorded_at": "2026-12-15T10:37:01+08:00",
+    "recorded_at": "2026-12-15T11:57:44+08:00",
     "thresholds": "quality_thresholds.json",
     "thresholds_sha256": "bb4aad4603c3abb70d67aef61798c68144a5d672f2dd696eae55de98ba79e335",
     "tool": "tools/gen_quality_baseline.py"
