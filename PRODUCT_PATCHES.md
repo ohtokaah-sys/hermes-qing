@@ -36,6 +36,53 @@ apply 命令：
 
 ---
 
+## 定制点「怎么验」速查表（32 条）
+
+每条一行：**一条可跑命令 + 期望末行**。命令全部用 `~` 展开，在任意目录下可直接粘贴执行。
+
+对照的树：本机 `~/.hermes/hermes-agent` @ `808490111a3`（v0.23.6-23，含回放过的本地定制）。本文件下方历史条目里记的基线 commit 与本机树不同源，所以「实测」列只代表**本机现状**，不代表条文本身错。
+
+判定：`✅` 末行符合期望；`🔴` 末行不符合（截至 2026-12-15，该定制点在本机树上没有以期望形态存在——待裁定：重新 apply / 记为本机已放弃 / 修订条目口径；本表只记录事实，不改条目口径）；`≥1` 表示末行为数字且不小于 1。实测列为 2026-12-15 一次性快照，生成脚本 `~/hermes-local/yangyang/hermes-qing-verify/gen_matrix.py`（逐行真跑取末行，可原地复跑）。`rc` 是命令真实退出码；`grep -c` 无匹配时退出码为 1、但仍打印 `0`，属正常。
+
+| 编号 | 定制点 | 怎么验（一条命令，任意目录可跑） | 期望末行 | 2026-12-15 实测 |
+|---|---|---|---|---|
+| P001 | MEDIA 扩展名白名单新增 .md / .html | `grep -c '"\.md", "\.epub"' ~/.hermes/hermes-agent/gateway/platforms/base.py` | `1` | ✅ rc=0 · `1`（.html 另验：`grep -c '"\.html", "\.htm")' ~/.hermes/hermes-agent/gateway/platforms/base.py` = 1） |
+| P002 | MEDIA 未识别扩展名才告警（真异常） | `grep -c 'Unrecognized MEDIA extension' ~/.hermes/hermes-agent/gateway/platforms/base.py` | `1` | ✅ rc=0 · `1` |
+| P003 | weixin 平台注释修补（已废弃） | 无法机械验证：该条只改注释，且 gateway/platforms/weixin.py 已迁为 plugins/platforms/weixin/，无可观测行为 | `—（TODO-人判）` | —（TODO-人判） |
+| P004 | cron 静默标记兜底比较 | `grep -c '^SILENT_MARKER = ' ~/.hermes/hermes-agent/cron/scheduler.py` | `1` | ✅ rc=0 · `1` |
+| P005 | cron job_id 稳定生成 | `grep -c 'job_id.*id' ~/.hermes/hermes-agent/cron/jobs.py` | `≥1` | ✅ rc=0 · `12`（宽口径：只证明 id 生成链路在场，不证明哈希稳定） |
+| P006 | /v1/files 端点媒体路径重写 + post_hook 扩展 | `grep -c '_rewrite_media_paths' ~/.hermes/hermes-agent/gateway/platforms/api_server.py` | `≥1` | 🔴 rc=1 · `0`（post_hook 半条另验：`grep -c 'def _execute_post_hook' ~/.hermes/hermes-agent/cron/scheduler.py` = 1 ✅） |
+| P007 | write_file 内容合规预检 | `grep -c 'def _check_content_compliance' ~/.hermes/hermes-agent/tools/file_tools.py` | `≥1` | 🔴 rc=1 · `0` |
+| P008 | session_reset 策略关闭（mode: none） | `grep -c 'mode: none' ~/.hermes/config.yaml` | `1` | 🔴 rc=1 · `0`（本机当前 mode: both） |
+| P009 | gateway 停止超时 3min | `systemctl show hermes-gateway -p TimeoutStopUSec` | `TimeoutStopUSec=3min` | 🔴 rc=0 · `TimeoutStopUSec=1min 30s`（本机当前 1min 30s） |
+| P010 | NAS 路径只跳过该条规则（其余仍拦） | `grep -c 'skip_for_paths' ~/.hermes/write_guard.yaml` | `≥1` | ✅ rc=0 · `2`（只证明规则文本在场；`skip_for_paths` 在本机全树代码侧为 0） |
+| P011 | 身份锚（USER）前移到稳定层 | `awk '/USER\.md/{if(!u)u=NR} /SOUL\.md/{if(!s)s=NR} END{print (u&&s&&u<s)?"USER-before-SOUL":"ORDER-BROKEN"}' ~/.hermes/hermes-agent/agent/system_prompt.py` | `USER-before-SOUL` | ✅ rc=0 · `USER-before-SOUL` |
+| P012 | 上下文文件注入上限 100K | `grep -c 'CONTEXT_FILE_MAX_CHARS = 100_000' ~/.hermes/hermes-agent/agent/prompt_builder.py` | `1` | 🔴 rc=1 · `0`（本机当前 20_000，另有 _dynamic 上限机制取代） |
+| P013 | read_extract 不可用时降级 | `grep -c 'except ImportError' ~/.hermes/hermes-agent/tools/file_tools.py` | `≥1` | 🔴 rc=1 · `0`（本机改为函数内 from … import，无 try/except） |
+| P016 | 注入跳过按规则粒度生效 | `grep -c 'skip_for_paths' ~/.hermes/write_guard.yaml` | `≥1` | ✅ rc=0 · `2`（yaml 侧在场；代码侧 `skip_for_paths` 在 l0 插件与 file_tools 均为 0（与 P007 同因）） |
+| P017 | 富文本（rich）预检与回调链路 | `grep -c 'is_rich' ~/.hermes/hermes-agent/approval/gate.py` | `≥1` | 🔴 rc=1 · `0`（tools/approval.py 已降为转发壳） |
+| P018 | hermes skills diff 命令 | `grep -c 'skills diff' ~/.hermes/hermes-agent/gateway/slash_commands.py` | `1` | ✅ rc=0 · `1` |
+| P019 | cron tick 不阻塞主循环 | `grep -c 'cron_tick(verbose' ~/.hermes/hermes-agent/gateway/run.py` | `0` | ✅ rc=1 · `0` |
+| P020 | l0 日志轮转不静默 | `grep -c '_log_scan' ~/.hermes/plugins/l0-safety-guard/__init__.py` | `7` | 🔴 rc=0 · `4`（本机实测 4 = 1 定义 + 3 调用，条目记 7） |
+| P021 | 工具输出 MEDIA 正则（已撤销） | `grep -c '_TOOL_MEDIA_RE' ~/.hermes/hermes-agent/gateway/run.py` | `0` | ✅ rc=1 · `0` |
+| P022 | 媒体投递失败兜底告警 | `grep -c 'validate_media_delivery_path' ~/.hermes/hermes-agent/gateway/platforms/base.py` | `≥1` | ✅ rc=0 · `13` |
+| P023 | weixin 长文合并失败告警 | `grep -c 'media delivery failed' ~/.hermes/hermes-agent/plugins/platforms/weixin/adapter.py` | `1` | ✅ rc=0 · `1` |
+| P024 | media-miss-reshoot 补拍钩子 | `grep -c 'ctx.register_hook' ~/.hermes/plugins/media-miss-reshoot/__init__.py` | `≥1` | ✅ rc=0 · `4` |
+| P025 | searxng 启动竞态 wrapper | `grep -c 'entrypoint' ~/searxng/docker-compose.yml` | `1` | ✅ rc=0 · `1` |
+| P026 | MEMORY 写入注入当天日期 | `grep -c 'today = datetime.now().strftime' ~/.hermes/hermes-agent/tools/memory_tool.py` | `≥1` | ✅ rc=0 · `2` |
+| P027 | weixin 限流事件记账 | `grep -c '_record_rate_limit_event' ~/.hermes/hermes-agent/plugins/platforms/weixin/adapter.py` | `2` | ✅ rc=0 · `2` |
+| P028 | patch 溯源注释 @hermes:patch | `grep -c 'hermes:patch' ~/.hermes/hermes-agent/tools/file_tools.py` | `≥1` | 🔴 rc=1 · `0`（本机树无该标记） |
+| P029 | memory read 事件记账 | `grep -c 'action == "read"' ~/.hermes/hermes-agent/tools/memory_tool.py` | `1` | ✅ rc=0 · `1` |
+| P029b | 用户消息引用提醒 | `grep -c '_inject_quote_reminder' ~/.hermes/plugins/l0-safety-guard/__init__.py` | `2` | ✅ rc=0 · `2` |
+| P030 | 子代理结果落盘 | `grep -c '_save_subagent_result_if_match' ~/.hermes/plugins/l0-safety-guard/__init__.py` | `2` | ✅ rc=0 · `2` |
+| P053 | confidence_engine 置信衰减 | `grep -c 'confidence_engine' ~/.hermes/scripts/memory_ttl_enforce.py` | `≥1` | ✅ rc=0 · `3` |
+| P056 | 推送前隐私检查 | `test -f ~/.hermes/scripts/pre_push_privacy_check.sh && echo OK` | `OK` | ✅ rc=0 · `OK` |
+| P057 | Rule 18 推送二次授权 | `test -f ~/.hermes/scripts/rule18_push_gate.sh && echo OK` | `OK` | ✅ rc=0 · `OK` |
+
+汇总：32 条全部有「怎么验」——31 条机械可跑 + 1 条 `TODO-人判`；其中 22 条本机实测符合、9 条不符（P006 / P007 / P008 / P009 / P012 / P013 / P017 / P020 / P028）。
+
+⚠️ 本表实测暴露的一处系统性问题（不属本表修补范围，交主控裁定）：`write_guard` 的内容合规链路在本机树上只剩配置文件，代码侧全树 grep 为 0（`_check_content_compliance` → 0、`skip_for_paths` 代码侧 → 0，规则文本仍在 `~/.hermes/write_guard.yaml`）。是否已被其他机制替代尚未验证。
+
 ## P001: MEDIA 扩展名白名单新增 .md / .html
 **日期**：2026-05-24 → **2026-05-30 已上游化**
 **文件**：`gateway/platforms/base.py`
