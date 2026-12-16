@@ -13,7 +13,7 @@
     python3 tools/ci_entry.py --list           # 列出可跑的步名：一行一个、无装饰（步名即 --only 的输入）
     python3 tools/ci_entry.py --help           # 步 → 命令 的对照表在这里（信息不丢，只是不进 --list）
 
-机读契约（三仓统一；改这三条要同步改 pd / hq / qing 的 ci_entry 与各自 README，README 有完整版）：
+机读契约 = **三条共用契约**（JSON 单对象 / 小写三态 / 非法值→非零），外加**本仓收紧一条**：`skip > 0` 即非 0 退出（只豁免 `--only` 的显式缩小范围）；改这几条要同步改 pd / hq / qing 的 ci_entry 与各自 README，README 有完整版：
 
     · `--json` 时 stdout **只有一个** JSON 对象；每个 check 的 `status` 取值**只能**是小写的
       `"pass"` / `"fail"` / `"skip"`（大写 `"PASS"` 一律算非法值）。所有记录——子进程步、原生步、

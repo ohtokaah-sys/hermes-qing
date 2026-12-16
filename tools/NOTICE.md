@@ -48,7 +48,7 @@ quality_thresholds.json、quality_baseline.json。）
 - 为什么不是 SKIP：SKIP 既不是通过、也不是已核对。锚点没有可核快照时，`check_claims.py` 记 SKIP 并且 **skip>0 即 exit 1**
   （口径：SKIP 不计通过）。要么补快照，要么删掉那条无从核对的声称。
 - 刷新：照抄上游目录名 + 改 `ref` / `captured_at`，同一个 commit 里说明来源。改这个文件 = 改判据口径，必须进 git diff 见人。
-- 抓取当时（2026-12-15）`ref = 6a23fb0e…`，9 个包；本仓 README 只点了其中 6 个，子集关系，不要求全列。
+- 抓取当时（2026-12-15）`ref = 6a23fb0e…`，9 个包；该提交已因上游重写历史不可达，快照内容见本文件，本仓 README 只点了其中 6 个，子集关系，不要求全列。
 
 ## 维护规则
 
