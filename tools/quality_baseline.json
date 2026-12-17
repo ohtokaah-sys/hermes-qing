@@ -7,7 +7,7 @@
   },
   "files": {
     "tools/check_claims.py": {
-      "file_lines": 240,
+      "file_lines": 278,
       "funcs": {
         "age_arg": {
           "ccn": 2,
@@ -44,15 +44,25 @@
           "length": 21,
           "nesting": 1
         },
-        "entries": {
+        "dir_entries": {
           "ccn": 1,
-          "length": 3,
+          "length": 5,
           "nesting": 0
+        },
+        "entries": {
+          "ccn": 3,
+          "length": 5,
+          "nesting": 1
         },
         "git_out": {
           "ccn": 2,
           "length": 4,
           "nesting": 0
+        },
+        "is_git_root": {
+          "ccn": 2,
+          "length": 11,
+          "nesting": 1
         },
         "load_cross_repo_index": {
           "ccn": 5,
@@ -60,7 +70,7 @@
           "nesting": 1
         },
         "patch_count": {
-          "ccn": 5,
+          "ccn": 3,
           "length": 10,
           "nesting": 0
         },
@@ -87,6 +97,11 @@
         "run_cmd": {
           "ccn": 2,
           "length": 8,
+          "nesting": 1
+        },
+        "tracked_entries": {
+          "ccn": 2,
+          "length": 7,
           "nesting": 1
         }
       },
@@ -379,7 +394,7 @@
     },
     "max_file_lines": 600,
     "quality_selfcheck": "quality_selfcheck.py",
-    "recorded_at": "2026-12-15T23:59:24+08:00",
+    "recorded_at": "2026-12-17T21:39:32+08:00",
     "thresholds": "quality_thresholds.json",
     "thresholds_sha256": "bb4aad4603c3abb70d67aef61798c68144a5d672f2dd696eae55de98ba79e335",
     "tool": "tools/gen_quality_baseline.py"

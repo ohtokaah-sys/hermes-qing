@@ -20,7 +20,7 @@ TOOL = REPO / "tools" / "check_claims.py"
 
 README_OK = """# 夹具仓
 
-本仓七个条目（以 `ls -A | grep -v '^\\.git$'` 计，含 `tools/`、`.github/` 两个目录）：本 README、\
+本仓七个条目（非 git 工作区，按目录条目计，排除 `.git`/`.venv` 等噪声；含 `tools/`、`.github/` 两个目录）：本 README、\
 `PRODUCT_PATCHES.md`、`LICENSE`、`.gitignore`、`Makefile`、`tools/check_claims.py`、\
 `.github/workflows/ci.yml`。这里不放代码。
 
@@ -87,6 +87,27 @@ class CheckClaimsTest(unittest.TestCase):
         self.assertIn("pass=4", p.stdout)
         self.assertIn("fail=0", p.stdout)
 
+    def test_non_git_workspace_degrades_without_exit2(self):
+        """无 git 清单的目录（tar 包/临时目录）：不崩、按目录条目计并出声，rc 仍按核对结果给。"""
+        root = make_repo(self.tmp / "repo")
+        p = run_tool(root, env_patch={"GIT_CEILING_DIRECTORIES": str(self.tmp)})
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("非 git 工作区", p.stdout)
+        self.assertIn("pass=4 fail=0", p.stdout)
+        self.assertNotIn("Traceback", p.stderr + p.stdout)
+
+    def test_repo_nested_in_other_git_repo_counts_own_entries(self):
+        """夹具落在别的仓的子目录里：`git ls-files` 会 rc=0 却一条不列——不许把「没核到」当成 0 个条目。"""
+        if shutil.which("git") is None:
+            self.skipTest("本机无 git，无从造嵌套场景")
+        outer = self.tmp / "outer"
+        outer.mkdir()
+        subprocess.run(["git", "-C", str(outer), "init", "-q"], check=True)
+        p = run_tool(make_repo(outer / "repo"))
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("非 git 工作区", p.stdout)
+        self.assertIn("pass=4 fail=0", p.stdout)
+
     def test_entries_claim_mismatch_is_red(self):
         """README 声称九个条目、实测七个 → 判红，且报出声称值与实测值。"""
         bad = README_OK.replace("本仓七个条目", "本仓九个条目")
@@ -107,7 +128,7 @@ class CheckClaimsTest(unittest.TestCase):
         bad = README_OK.replace("当前 2 处", "当前 5 处")
         p = run_tool(make_repo(self.tmp / "repo", readme=bad))
         self.assertEqual(p.returncode, 1)
-        self.assertIn("grep 实测 2 处", p.stdout)
+        self.assertIn("实测 2 处", p.stdout)
 
     def test_missing_required_file_is_red(self):
         """删掉 LICENSE → required-files 判红。"""

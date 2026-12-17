@@ -3,8 +3,10 @@
 
 本仓没有代码，只有声明——所以 CI 能做的、也是唯一值得做的，就是不让声明变成手抄的传言。
 口径：
-  - 条目数：`git ls-files` 里路径的顶层分量数（README 里写成「本仓 N 个条目」）——
-    只算仓内已跟踪路径：本机多一个 `.venv/`、`.DS_Store` 不该让本项变红，CI 的干净树也不该变绿
+  - 条目数：git 工作区按 `git ls-files` 里路径的顶层分量数（README 里写成「本仓 N 个条目」）——
+    只算仓内已跟踪路径：本机多一个 `.venv/`、`.DS_Store` 不该让本项变红，CI 的干净树也不该变绿；
+    非 git 工作区（无 `.git`，或本目录只是别的仓的子目录）降级为「按目录条目计」并出声，
+    排除 `.git`/`.venv`/`__pycache__` 等噪声——不 exit 2，rc 照常由核对结果给
   - 补丁数：`^## P` 后接数字的行数（README 里写成「当前 N 处」）
   - 必存在文件：README 列出的每个路径都要真在
   - 跨仓锚点：README 指到 packages/<名> 的锚点，逐个对 tools/cross_repo_index.json 的快照核
@@ -61,14 +63,44 @@ def cn2int(s):
     raise AssertionError(f"读不懂中文数字 {s!r}")
 
 
-def entries():
-    """仓内顶层条目：以 `git ls-files` 为准，只算已跟踪路径（未跟踪的 `.venv/`、`.DS_Store` 不计）。"""
+NOISE = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache",
+         ".idea", ".vscode", "node_modules", ".DS_Store", "Thumbs.db"}
+
+
+def is_git_root():
+    """ROOT 本身是不是 git 工作区的顶层。
+
+    只跑 `git ls-files` 不够：ROOT 若是某个仓的子目录（夹具常落在临时目录，而临时目录
+    可能正好在别的仓下），`ls-files` 会 rc=0 但一条不列——那等于把「没核到」当成「0 个条目」。
+    所以先认顶层，认不上就降级成目录口径。
+    """
+    p = run_cmd(["git", "-C", str(ROOT), "rev-parse", "--show-toplevel"])
+    if p.returncode != 0:
+        return False
+    return pathlib.Path(p.stdout.strip()).resolve() == ROOT.resolve()
+
+
+def tracked_entries():
+    """已跟踪路径的顶层分量；取不到清单返回 None，交调用方降级（不 exit 2）。"""
     p = run_cmd(["git", "-C", str(ROOT), "ls-files", "-z"])
     if p.returncode != 0:
-        print(f"FAIL 取不到仓内清单：git ls-files 退出 {p.returncode}——本项按仓内已跟踪条目核对声明")
-        print("hint 在 git 工作区里运行；从 tar 包解出来的目录没有 git 清单，无从核对「本仓 N 个条目」")
-        sys.exit(2)
+        print(f"NOTE 取不到 git 清单（git ls-files 退出 {p.returncode}）——改按目录条目计")
+        return None
     return sorted({n.split("/", 1)[0] for n in p.stdout.split("\0") if n})
+
+
+def dir_entries():
+    """非 git 工作区：按目录条目计，排除 .git/.venv/__pycache__ 等本机噪声——降级必须出声。"""
+    print("NOTE 非 git 工作区：按目录条目计（已排除 .git/.venv/__pycache__ 等噪声；"
+          "跟踪与否无从判定，rc 仍按核对结果给）")
+    return sorted(n for n in os.listdir(ROOT) if n not in NOISE)
+
+
+def entries():
+    """仓内顶层条目：git 工作区按已跟踪路径计；否则按目录条目计（出声降级，不崩）。"""
+    if not is_git_root():
+        return dir_entries()
+    return tracked_entries() or dir_entries()
 
 
 def readme():
@@ -76,7 +108,7 @@ def readme():
 
 
 def claims_count():
-    """README 声称的条目数 == git ls-files 顶层条目数，且逐个列出的路径都真在。"""
+    """README 声称的条目数 == 顶层条目数（git 工作区按已跟踪路径，否则按目录条目），且逐个列出的路径都真在。"""
     text = readme()
     m = re.search(r"本仓([一二三四五六七八九十0-9]+)个条目[^\n]*", text)
     assert m, "README 里找不到「本仓N个条目」这句声明——声明被删了检查就失效"
