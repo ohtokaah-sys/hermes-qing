@@ -3,8 +3,9 @@
 
 本仓没有代码，只有声明——所以 CI 能做的、也是唯一值得做的，就是不让声明变成手抄的传言。
 口径：
-  - 条目数：`ls -A | grep -v '^\\.git$'` 的行数（README 里写成「本仓 N 个条目」）
-  - 补丁数：`grep -cE '^## P[0-9]' PRODUCT_PATCHES.md`（README 里写成「当前 N 处」）
+  - 条目数：`git ls-files` 里路径的顶层分量数（README 里写成「本仓 N 个条目」）——
+    只算仓内已跟踪路径：本机多一个 `.venv/`、`.DS_Store` 不该让本项变红，CI 的干净树也不该变绿
+  - 补丁数：`^## P` 后接数字的行数（README 里写成「当前 N 处」）
   - 必存在文件：README 列出的每个路径都要真在
   - 跨仓锚点：README 指到 packages/<名> 的锚点，逐个对 tools/cross_repo_index.json 的快照核
     （快照里没这个包 ⇒ 红）；本仓没有该仓快照、或 README 没写「代码在 `<仓>`」⇒ SKIP
@@ -47,8 +48,8 @@ def run_cmd(cmd):
     try:
         return subprocess.run(cmd, capture_output=True, text=True)
     except FileNotFoundError:
-        print(f"FAIL 缺依赖：找不到命令 {cmd[0]}——本检查依赖系统 ls/grep")
-        print("hint 缺依赖判红、不猜结果；在完整 Linux/macOS 环境运行")
+        print(f"FAIL 缺依赖：找不到命令 {cmd[0]}——本检查依赖系统 git")
+        print("hint 缺依赖判红、不猜结果；在装了 git 的 Linux/macOS/Windows 环境运行")
         sys.exit(2)
 
 
@@ -61,8 +62,13 @@ def cn2int(s):
 
 
 def entries():
-    p = run_cmd(["ls", "-A", str(ROOT)])
-    return [n for n in p.stdout.split() if n != ".git"]
+    """仓内顶层条目：以 `git ls-files` 为准，只算已跟踪路径（未跟踪的 `.venv/`、`.DS_Store` 不计）。"""
+    p = run_cmd(["git", "-C", str(ROOT), "ls-files", "-z"])
+    if p.returncode != 0:
+        print(f"FAIL 取不到仓内清单：git ls-files 退出 {p.returncode}——本项按仓内已跟踪条目核对声明")
+        print("hint 在 git 工作区里运行；从 tar 包解出来的目录没有 git 清单，无从核对「本仓 N 个条目」")
+        sys.exit(2)
+    return sorted({n.split("/", 1)[0] for n in p.stdout.split("\0") if n})
 
 
 def readme():
@@ -70,7 +76,7 @@ def readme():
 
 
 def claims_count():
-    """README 声称的条目数 == ls -A 实测条目数，且逐个列出的路径都真在。"""
+    """README 声称的条目数 == git ls-files 顶层条目数，且逐个列出的路径都真在。"""
     text = readme()
     m = re.search(r"本仓([一二三四五六七八九十0-9]+)个条目[^\n]*", text)
     assert m, "README 里找不到「本仓N个条目」这句声明——声明被删了检查就失效"
@@ -92,9 +98,9 @@ def patch_count():
     m = re.search(r"当前\s*([0-9]+)\s*处", text)
     assert m, "README 里找不到「当前 N 处」这句声明"
     claimed = int(m.group(1))
-    p = run_cmd(["grep", "-cE", "^## P[0-9]", str(ROOT / "PRODUCT_PATCHES.md")])
-    real = int((p.stdout or "0").strip() or 0)
-    assert claimed == real, f"README 声称 {claimed} 处，grep 实测 {real} 处"
+    headings = re.findall(r"^## P\d", (ROOT / "PRODUCT_PATCHES.md").read_text(encoding="utf-8"), re.M)
+    real = len(headings)
+    assert claimed == real, f"README 声称 {claimed} 处，实测 {real} 处（^## P 计数）"
     return f"{claimed} 处，实测一致"
 
 
