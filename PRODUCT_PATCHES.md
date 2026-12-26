@@ -545,7 +545,7 @@ P021 的诊断是错误的。`base.py` 的 `extract_media()` 用 `MEDIA_DELIVERY
   4. `_append_rule19_events()` 的 RULE_MAP 新增 QR
   5. 删除旧的 ⚡Q 事后检查（事后警告→提前提醒）
 - **代码量**: +50/-10 行
-- **背景**: 用户发现长青多次忽略引用内容。事后 ⚡Q 无效——错话已发出。改 pre_llm_call 在 LLM 生成回复前注入提醒。plugin.yaml hooks 声明是根因——未声明 pre_llm_call 导致 hook 静默失败。
+- **背景**: 用户发现助手多次忽略引用内容。事后 ⚡Q 无效——错话已发出。改 pre_llm_call 在 LLM 生成回复前注入提醒。plugin.yaml hooks 声明是根因——未声明 pre_llm_call 导致 hook 静默失败。
 - **关联**: R17（WeChat 引用缓存）+ R18（上下文压缩硬分离）
 - **session**: 20260710_213000
 
