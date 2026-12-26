@@ -3,7 +3,8 @@
 
 ## 1) tools/quality_selfcheck.py —— vendored，**已修改**
 
-来源：本机工作区工具 `DSH_kaah/xq_monitor/xd_audit/quality_selfcheck.py`
+来源：本机工作区工具 `<workspace>/<quality tool>/quality_selfcheck.py`
+（上游工作区目录名不在此点名——迭代8-R2b-hq 起，被保护字的唯一定义处是 `tests/hygiene_lib.py` 的码点常量；本文件只写中性占位。）
 （取用时 310 行 / 16030 字节。注意：它不是 qing-plugins 仓的文件，那边只有 quality_checks.py、
 quality_thresholds.json、quality_baseline.json。）
 
@@ -58,7 +59,8 @@ quality_thresholds.json、quality_baseline.json。）
   （本文件是唯一例外：它必须写清来源路径，那是溯源信息，不是运行依赖）。
 - 不许把私有词根拆成字面量再拼：`tests/hygiene_lib.py` 的 `reconstructable_hits()` 用 AST 折叠
   `+` / `"".join` / f-string / `%` 四种拼接，折出来能还原私有值即判红（reconstructable 必须 = 0）。
-  尺子自己的弹药也从文件读（本文件是唯一点名处），源码里不留可折叠片段。
+  不再从本文件读弹药（迭代8-R2b-hq）：唯一定义处是 `tests/hygiene_lib.py` 的码点常量
+  （`_TOKEN_CODEPOINTS`，`chr()`+join，AST 折叠不出来）；源码里不留可折叠片段。
 - 提交信息口径（只能前向）：历史提交 `3dd530c` 的 message 里出现过 1 次私有词根
   （`git log -1 --format=%B 3dd530c | grep -c 'kaah'` = 1），**不随仓改写历史**（不改 amend / rebase）；
   `3dd530c` 之后的提交信息一律不得含该词根——写完 commit 自己 `git log -1 --format=%B | grep -c` 现读核对。

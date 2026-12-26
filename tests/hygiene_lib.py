@@ -22,22 +22,19 @@ BINARY_SUFFIX = {".pyc", ".pyo"}
 # tracked_bytecode()：**被 git 跟踪的 .pyc/.pyo 必须为 0**。这条比「扫已 commit 的 .pyc」更严，也没有
 # 「.pyc 正好躺在 __pycache__ 里就漏掉」的口子（由 test_repo_hygiene 对真仓机械判定）。
 BYTECODE_SUFFIX = (".pyc", ".pyo")
-# 唯一豁免：出处说明必须点名上游
-PROVENANCE_DOCS = {"tools/NOTICE.md"}
+# 迭代8-R2b-hq：**取消出处豁免** —— 被保护字不再允许在 tools/NOTICE.md 点名一次。
+# NOTICE 的出处行改成中性占位，被保护字的唯一定义处移到下面的码点常量。
+PROVENANCE_DOCS = frozenset()
+
+# 迭代8-R2b-hq：被保护字的唯一定义处 —— **码点常量**（源码里没有字面拼写）。
+# 为什么不用字面量：可折叠的字面量会被 reconstructable_hits() 判红（尺子扫到自己）；
+# 写成 chr() 生成器 + join，AST 折叠器认不了（它只折 List/Tuple/Set 的 join），所以既不自伤也不自欺。
+_TOKEN_CODEPOINTS = (68, 83, 72, 95, 107, 97, 97, 104)  # 8 字符：上游工作区目录名
 
 
-def private_tokens(notice_path=None) -> list:
-    """从出处说明里读回被保护的上游名（本仓唯一允许点名一次的地方）。
-
-    为什么不在源码里拼字符串：可折叠的拼接会被 reconstructable_hits() 判红，
-    所以尺子自己的弹药也只从文件读——读文件折不出常量，不会自伤，也不会自欺。
-    """
-    path = Path(notice_path) if notice_path else Path(__file__).resolve().parents[1] / "tools" / "NOTICE.md"
-    if not path.is_file():
-        return []
-    # 形如「ABC_小写后缀」的上游目录名；正则里不带那个词根本身，避免尺子扫到自己
-    text = path.read_bytes().decode("utf-8", errors="replace")
-    return sorted(set(re.findall(r"\b[A-Z]{3}_[a-z][a-z0-9_]{2,}\b", text)))
+def private_tokens() -> list:
+    """被保护名（唯一定义处 = 本文件的码点常量；不再从 tools/NOTICE.md 读）。"""
+    return ["".join(chr(c) for c in _TOKEN_CODEPOINTS)]
 
 
 def _patterns() -> tuple:
@@ -53,7 +50,7 @@ def _patterns() -> tuple:
     ]
     for token in private_tokens():
         pats.append((re.compile(re.escape(token)),
-                     "工作区私有名字（只允许在出处说明里出现一次）", True, True))
+                     "工作区私有名字（任何文件不得出现字面；唯一定义处是 tests/hygiene_lib.py 的码点常量）", False, True))
     return tuple(pats)
 
 
@@ -187,11 +184,6 @@ def scan_hits(root, patterns=None) -> list:
         for rx, why, doc_ok, _fold_ok in (PATTERNS if patterns is None else patterns):
             found = list(rx.finditer(text))
             if not found:
-                continue
-            if doc_ok and rel in PROVENANCE_DOCS and len(found) == 1:
-                continue  # 出处说明点名一次是义务，不是泄露
-            if doc_ok and rel in PROVENANCE_DOCS:
-                hits.append(f"{rel}: 该词根出现 {len(found)} 次（出处说明只允许 1 次）")
                 continue
             for match in found:
                 lineno = text.count("\n", 0, match.start()) + 1

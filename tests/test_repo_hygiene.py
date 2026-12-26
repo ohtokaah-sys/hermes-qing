@@ -107,10 +107,16 @@ class RepoHygieneTest(unittest.TestCase):
         for _, why, _doc_ok, _fold_ok in hz.PATTERNS:
             self.assertIn(why, got, f"这一类样本没被命中：{why}（尺子钝了）")
 
-    def test_private_name_is_loaded_from_notice(self):
-        """弹药在场：出处说明里必须读得到且只读得到一个被保护名——读不到等于这条判据失效。"""
-        self.assertEqual(len(_TOKENS), 1, f"tools/NOTICE.md 里读到的被保护名：{_TOKENS}")
+    def test_private_name_comes_from_codepoint_constant(self):
+        """弹药在场（迭代8-R2b-hq）：被保护名来自 hygiene_lib 的码点常量，恰 1 个、非占位。
+
+        另：tools/NOTICE.md 不再点名（旧契约要求"出处说明点名一次"；新契约把唯一定义处移到
+        码点常量，NOTICE 只写中性占位）——用真仓扫一遍钉住。
+        """
+        self.assertEqual(len(_TOKENS), 1, f"码点常量解出的被保护名：{_TOKENS}")
         self.assertNotIn("<", PRIVATE, "PRIVATE 没取到值，下面的用例会「永远绿」")
+        notice = (REPO / "tools" / "NOTICE.md").read_text(encoding="utf-8")
+        self.assertNotIn(PRIVATE, notice, "NOTICE 又点名了被保护字（新契约：出处行只写中性占位）")
 
     def test_bare_home_path_without_trailing_slash_is_red(self):
         """裸写 `/home/<用户>`（结尾没斜杠）也必须红——上一版只认带斜杠的写法，裸写就漏。"""
@@ -196,22 +202,23 @@ class RepoHygieneTest(unittest.TestCase):
         write(self.root, "README.md", "cd /home/USER/project && make ci\n")
         self.assertEqual(hz.scan_hits(self.root), [])
 
-    # ---- 溯源豁免只认一处 ---------------------------------------------------
+    # ---- 出处不再豁免（迭代8-R2b-hq 新契约）：任何文件点名被保护字即红 ----------------
 
-    def test_provenance_single_mention_is_exempt(self):
-        """出处说明点名上游一次：这是义务，不是泄露。"""
+    def test_notice_single_mention_is_red_now(self):
+        """新契约：唯一出处已移到码点常量 → tools/NOTICE.md 点名一次也判红（旧豁免已取消）。"""
         write(self.root, "tools/NOTICE.md", f"上游：{PRIVATE}/xq_monitor\n")
-        self.assertEqual(hz.scan_hits(self.root), [])
-
-    def test_provenance_second_mention_is_red(self):
-        """同一个词根在出处说明里出现第二次：豁免失效（豁免是给一句话的，不是给一个文件的）。"""
-        write(self.root, "tools/NOTICE.md", f"上游：{PRIVATE}/xq_monitor\n再次：{PRIVATE}\n")
         hits = hz.scan_hits(self.root)
         self.assertEqual(len(hits), 1, hits)
-        self.assertIn("2 次", hits[0])
+        self.assertIn("tools/NOTICE.md", hits[0])
+
+    def test_notice_second_mention_is_red(self):
+        """两次出现 = 两条命中（不再有「只允许一次」的豁免分支）。"""
+        write(self.root, "tools/NOTICE.md", f"上游：{PRIVATE}/xq_monitor\n再次：{PRIVATE}\n")
+        hits = hz.scan_hits(self.root)
+        self.assertEqual(len(hits), 2, hits)
 
     def test_provenance_name_outside_notice_is_red(self):
-        """豁免只对 tools/NOTICE.md 生效；README 里写出来就是泄露。"""
+        """README 里写出来就是泄露（口径同旧版）。"""
         write(self.root, "README.md", f"来源 {PRIVATE}/xq_monitor\n")
         hits = hz.scan_hits(self.root)
         self.assertEqual(len(hits), 1, hits)
